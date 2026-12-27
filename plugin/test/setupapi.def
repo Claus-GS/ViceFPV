@@ -1,0 +1,6 @@
+LIBRARY setupapi.dll
+EXPORTS
+SetupDiGetClassDevsW=TestGetClassDevs
+SetupDiEnumDeviceInterfaces=TestEnum
+SetupDiGetDeviceInterfaceDetailW=TestDetail
+SetupDiDestroyDeviceInfoList=TestDestroy

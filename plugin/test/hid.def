@@ -1,0 +1,9 @@
+LIBRARY hid.dll
+EXPORTS
+HidD_GetHidGuid=TestGuid
+HidD_GetPreparsedData=TestPrep
+HidD_FreePreparsedData=TestFree
+HidD_SetNumInputBuffers=TestBuffers
+HidP_GetCaps=TestCaps
+HidP_GetSpecificValueCaps=TestValueCaps
+HidP_GetUsageValue=TestValue
