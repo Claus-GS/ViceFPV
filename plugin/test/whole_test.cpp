@@ -206,13 +206,13 @@ int main(int argc, char** argv) {
     S->rects = 0, frames(1);
     CHECK(S->rects == 4, "a cross in the middle of the picture");
     // the menu
-    S->panels = 0, hold(0x0008, 60), hold(0x0200, 60);
-    CHECK(!S->panels && !S->owner, "D-pad right alone, or R1 alone, opens nothing");
-    hold(0x0208, 20);
+    S->panels = 0, hold(0x0002, 60), hold(0x0200, 60);
+    CHECK(!S->panels && !S->owner, "D-pad down alone, or R1 alone, opens nothing");
+    hold(0x0202, 20);
     CHECK(!S->panels, "nor both for a moment");
-    S->moves = 0, hold(0x0208, 40);
+    S->moves = 0, hold(0x0202, 40);
     CHECK(S->images && S->images % 3 == 0, "its banner and two icons");
-    CHECK(S->panels && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
+    CHECK(S->panels && S->owner && S->cam, "R1 and D-pad down held: the menu, over the drone's view");
     S->moves = 0, frames(20);
     CHECK(!S->moves && std::fabs(S->rot[0]) + std::fabs(S->rot[1]) < 0.01f && S->v[2] == 0, "the drone waits, level");
     hold(0x1000, 2), hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // Cross: Camera. Down, down, right: a wider picture
@@ -268,9 +268,9 @@ int main(int argc, char** argv) {
         push(0x2000), push(0x2000), frames(3);
     };
     const auto settle = [](int n) { for (int i = 0; i < n; i++) frames(1), Sleep(S->waited ? 20 : 2); };
-    const auto menuHeld = [&] { S->pad = 0x0208; for (int i = 0; i < 200 && !S->owner; i++) frames(1), Sleep(5); S->pad = 0, frames(3); };
+    const auto menuHeld = [&] { S->pad = 0x0202; for (int i = 0; i < 200 && !S->owner; i++) frames(1), Sleep(5); S->pad = 0, frames(3); };
     S->owner = 0, type(VK_F9), CHECK(!S->owner, "F9 is the runner's out of the drone");
-    menuHeld(), CHECK(S->owner, "R1 and D-pad right held: the menu, on foot too");
+    menuHeld(), CHECK(S->owner, "R1 and D-pad down held: the menu, on foot too");
     bind(4, 1), menuHeld(), bind(5, 2);
     CHECK(ini(L"radio", L"circle") == "CH9" && ini(L"radio", L"square") == "CH10", "two of the radio's buttons bound");
     CHECK(!S->spawns && !S->owner, "which launches nothing");

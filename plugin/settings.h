@@ -27,7 +27,7 @@ struct Config {
     bool back[4] = {};         // those that go the wrong way
     Switch circle, square;     // the radio's own Circle and Square
     int key = 0x76, menuKey = 0x78;             // F7: the radio or the game's own controls; F9: the menu
-    uint32_t padMenu = 0x0200 | 0x0008;         // R1 and D-pad right (XINPUT_GAMEPAD_*)
+    uint32_t padMenu = 0x0200 | 0x0002;         // R1 and D-pad down (XINPUT_GAMEPAD_*)
     uint32_t padToggle = 0;
     unsigned vendor = 0x1209, product = 0x4F54;
 };

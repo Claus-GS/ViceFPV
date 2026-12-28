@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.1
+
+- The menu opens with **R1 and D-pad down** held, not D-pad right, which Vice Drift Cam and ViceMenu use too. Buttons you picked yourself stay.
+
 ## 0.13.0
 
 - **Launch drone:** the menu now opens in free roam too (R1 and D-pad right held), and its first row launches the race's drone from where you stand. **Stop drone** puts you back there. On foot only.

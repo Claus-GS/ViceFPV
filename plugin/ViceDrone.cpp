@@ -170,7 +170,7 @@ struct Game {
 // ---- ViceDrone.ini, beside the .asi. Read each time the player sits down in the drone --------------------------------
 
 const char kDefaults[] =
-    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9 in the drone) changes\r\n"
+    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad down held, or F9 in the drone) changes\r\n"
     "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
@@ -205,7 +205,7 @@ const char kDefaults[] =
     "[pad]\r\n"
     "; The same on the pad: two buttons or more, held together for half a second. none: not on the pad.\r\n"
     "; L1 R1 L3 R3 Up Down Left Right Cross Circle Square Triangle Share\r\n"
-    "menu=R1 + Right\r\n"
+    "menu=R1 + Down\r\n"
     "toggle=none\r\n";
 
 wchar_t g_ini[MAX_PATH];
@@ -265,8 +265,8 @@ Config readIni() {
     c.key = int(strtol(t, nullptr, 0));
     text(L"keys", L"menu", L"0x78", t, sizeof(t));
     c.menuKey = int(strtol(t, nullptr, 0));
-    text(L"pad", L"menu", L"R1 + Right", t, sizeof(t));
-    if (!settings::padFrom(t, c.padMenu)) log("[pad] menu: \"%s\" should be two buttons or more: R1 + Right is used", t);
+    text(L"pad", L"menu", L"R1 + Down", t, sizeof(t));
+    if (!settings::padFrom(t, c.padMenu)) log("[pad] menu: \"%s\" should be two buttons or more: R1 + Down is used", t);
     text(L"pad", L"toggle", L"none", t, sizeof(t));
     if (!settings::padFrom(t, c.padToggle)) log("[pad] toggle: \"%s\" should be two buttons or more, or none", t);
     return c;

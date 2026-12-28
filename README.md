@@ -8,7 +8,7 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.13.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.13.1.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -20,7 +20,7 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 | Radio | |
 |---|---|
 | CH1, CH2, CH3, CH4 | Roll, pitch, throttle, yaw (AETR) |
-| R1 + D-pad right on the pad, held half a second, or F9 | The menu. The drone waits meanwhile. F9 only works in the drone |
+| R1 + D-pad down on the pad (R1 first), held half a second, or F9 | The menu. The drone waits meanwhile. F9 only works in the drone |
 | F7 on the keyboard | The radio, or the game's own controls. Only while you are in the drone |
 | Circle and Square on the radio | Nothing until you bind them: see below |
 
@@ -71,7 +71,8 @@ It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it 
   ViceDrone leads through itself from the first drone race on. Other mods' hooks there (ViceUnleashed's) go on working. Nothing else is hooked.
 - **ViceUnleashed:** it takes the race's drone (`dzy200`) for a helicopter, so its air camera is on in the races. That camera only
   moves the game's own view, and ViceDrone shows one of its own, so it stands aside. With F7 or `fpv=0` it is back. Its menu stays on R1 + D-pad up.
-- **ViceShift** has its menu on R1 + D-pad right as well. Both would open: with both installed, pick other buttons here.
+- **Vice Wheelie, ViceCircuit, Menyoo DX12 and the worldsmith trainer** have R1 + D-pad down as well. With one of those installed, pick other
+  buttons on the Controls page. ViceMenu, ViceShift and Vice Drift Cam are on R1 + D-pad right, ViceUnleashed on R1 + D-pad up.
 - **Other FPV mods** (Grand Theft Drone VI, LeonidaFPV, Vice City FPV) take the same drone. Use one at a time.
 
 ## If something's off
