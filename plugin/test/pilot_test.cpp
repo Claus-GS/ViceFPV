@@ -15,6 +15,8 @@ struct World {
     Vec at{100, 200, 30}, v, rot{0, 0, 1.f}, camAt, camRot;
     bool frozen = false, plain = true, cam = false, camShown = true, camBroken = false, looseOnly = false, loose = false, shown = true;
     float wallY = 1e9f, hover = 0;  // HOVER: how much of the given speed the game takes off a frame
+    float snap = 0;  // times the game's push on a drone that is upside down, as recorded
+    float over = 0, floorZ = -1e9f;
     int moves = 0, points = 0, camOffs = 0, backs = 0;
     std::string said;
     Vec position() { return at; }
@@ -37,10 +39,26 @@ struct World {
     void show(bool on) { shown = on; }
     void cameraOff(bool back) { cam = false, camOffs++, backs += back; }
     void say(const char* t) { said = t; }
+    // Where the game took it, on top of its speed: the flight of 2026-12-28, 36.5 to 39.4 s, metres a second.
+    static Vec push(float t) {
+        static constexpr float kAt[] = {0, 0.08f, 0.19f, 0.27f, 0.36f, 0.44f, 0.52f, 0.69f, 1.03f, 1.21f, 1.3f, 1.38f, 1.55f, 1.72f, 1.97f, 2.32f, 2.58f, 2.75f, 2.91f};
+        static constexpr Vec kPush[] = {{0.2f, -0.6f, 2.4f}, {0.3f, -1.1f, 4.1f}, {-0.1f, -0.2f, 10}, {-3.6f, 3.9f, 17.7f}, {-10.2f, 7.2f, 23.3f},
+                                        {-15.1f, 9, 29.4f}, {-16, 9.9f, 31.9f}, {-14.3f, 10.9f, 32.5f}, {-11.6f, 12, 33.7f}, {-0.1f, 15.1f, 34.6f},
+                                        {27.2f, 6.7f, 13.1f}, {19.1f, -0.1f, 1.5f}, {15.3f, -1.8f, 1.1f}, {6, -1.4f, 2.2f}, {4.5f, -1.5f, 3.4f},
+                                        {3.6f, -1.6f, 4.9f}, {2.2f, -1.3f, 7.6f}, {0.4f, -1, 2.3f}, {0, -0.5f, 2.1f}};
+        constexpr int kLast = int(std::size(kAt)) - 1;
+        int i = 0;
+        while (i < kLast && kAt[i + 1] < t) i++;
+        if (i == kLast) return kPush[kLast];
+        return kPush[i] + (kPush[i + 1] - kPush[i]) * ((t - kAt[i]) / (kAt[i + 1] - kAt[i]));
+    }
     void physics(float dt) {
         if (frozen) { v = {}; return; }
         v = v * (1 - hover);
         at = at + v * dt;
+        if (snap > 0 && std::cos(rot.x) * std::cos(rot.y) < 0) at = at + push(over += dt) * (snap * dt);
+        else over = 0;
+        if (at.z < floorZ) at.z = floorZ, v.z = std::max(v.z, 0.f);
         if (at.y > wallY) at.y = wallY, v.y = 0;
     }
 };
@@ -266,6 +284,38 @@ static void race() {
     }
 }
 
+// Upside down, with the push the game was recorded to give it there.
+static void upsideDown() {
+    for (const float throttle : {0.f, 0.1f, 0.3f, 1.f}) for (const float dt : {1 / 60.f, 1 / 90.f}) {
+        Run t[2];
+        float apart = 0, climb = -1e9f;
+        for (Run& u : t) u.w.at.z = 300, u.w.snap = &u == &t[1], u.takeOff(0.6f), u.go(1.5f, dt), u.r.sticks.roll = 1;
+        for (int i = 0; i < 30 && quad::up(t[0].p.drone().q).z > -0.97f; i++) for (Run& u : t) u.go(dt * 0.5f, dt);
+        for (Run& u : t) u.r.sticks.roll = 0, u.r.sticks.throttle = throttle;
+        for (float s = 0; s < 3; s += dt) {
+            const float z = t[1].w.at.z;
+            for (Run& u : t) u.go(dt * 0.5f, dt);
+            apart = std::max(apart, quad::length(t[1].w.at - t[0].w.at));
+            if (s > 1.7f) climb = std::max(climb, (t[1].w.at.z - z) / dt);
+        }
+        printf("  upside down, throttle %.1f, %2.0f fps: up to %.2f m off its way, taken to hit something %d times\n", throttle, 1 / dt, apart, t[1].p.hits());
+        CHECK(quad::up(t[1].p.drone().q).z < -0.8f, "it is upside down");
+        CHECK(apart < 1.5f, "the game's push doesn't move it off its way");
+        CHECK(!t[1].p.hits(), "and isn't taken for a wall");
+        CHECK(climb < -5, "it falls, and never goes up");
+        for (Run& u : t) u.r.sticks = {1, 0, 0, 0.4f};
+        for (int i = 0; i < 60 && quad::up(t[0].p.drone().q).z < 0.97f; i++) for (Run& u : t) u.go(dt * 0.5f, dt);
+        for (Run& u : t) u.r.sticks.roll = 0, u.go(1, dt);
+        CHECK(quad::length(t[1].w.at - t[0].w.at) < 2.5f && quad::length(t[1].w.v - t[0].w.v) < 1, "and upright again it flies on as if nothing had been");
+    }
+    Run t;  // onto the ground, upside down
+    t.w.floorZ = 25, t.w.snap = 0.1f, t.takeOff(0.6f), t.go(0.5f), t.r.sticks.roll = 1;
+    for (int i = 0; i < 60 && quad::up(t.p.drone().q).z > -0.97f; i++) t.go(0.005f, 1 / 90.f);
+    t.r.sticks = {0, 0, 0, 0.3f}, t.go(4);
+    CHECK(near(t.w.at.z, 25, 0.1f), "it stays on the ground");
+    CHECK(quad::length(t.p.extra()) < 6, "and saves nothing up there");
+}
+
 static void view() {
     Run t;
     t.takeOff(0.6f), t.go(1);
@@ -419,7 +469,7 @@ static void menuTest() {
 }
 
 int main() {
-    flight(), inBetween(), race(), view(), menuTest();
+    flight(), inBetween(), race(), upsideDown(), view(), menuTest();
     quad::Drone d;
     d.reset({}, 0);
     quad::Setup c;

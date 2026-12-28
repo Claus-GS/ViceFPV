@@ -79,6 +79,7 @@ public:
 
 private:
     static constexpr float kHidden = -50, kIntro = 3, kJump = 5;
+    static constexpr float kRighted = 0.2f;  // upside down ends here, a little past level with its side
     static constexpr Vec kNose{0, 0.18f, 0.05f};  // the camera's place on the drone
 
     void start(Vec at, bool plain, const Settings& c) {
@@ -95,7 +96,7 @@ private:
 
     // The game holds the drone, until the throttle has been down once and comes up.
     void wait(Vec at) {
-        up_ = low_ = moved_ = false, bias_ = {}, told_ = 0;
+        up_ = low_ = moved_ = over_ = false, bias_ = {}, told_ = 0;
         drone_.reset(at, g.rotation().z);
         last_ = from_ = at;
     }
@@ -117,9 +118,13 @@ private:
             if (low_ && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
         }
         if (up_) {
-            agree(at, step);
+            if (over_) agreeOver(at, time);
+            else agree(at, step);
             drone_.at = at;
             drone_.step(r.sticks, c.quad, std::min(time, 0.1f));
+            const float upright = quad::up(drone_.q).z;
+            if (!over_ && upright < 0) over_ = true, carry_ = bias_, owed_ = {};
+            else if (over_ && upright > kRighted) over_ = false;
             const Vec v = drone_.speed + bias_;
             told_ = quad::length(v);
             g.point(quad::angles(drone_.q));
@@ -158,6 +163,32 @@ private:
         bias_ = bias_ + (drone_.speed - real) * 0.1f;
         const float most = 0.5f + 0.2f * quad::length(drone_.speed), much = quad::length(bias_);
         if (much > most) bias_ = bias_ * (most / much);
+    }
+
+    // The same, upside down. Past some 60 degrees the game turns the drone back by 24 degrees every frame, and that takes
+    // it along, by up to 34 m/s, which its speed doesn't show. The way it went tells. Measured in a recorded flight: this
+    // push changes slowly and doesn't depend on the speed given, so what it was in the last frame is taken off in the next.
+    void agreeOver(Vec at, float time) {
+        if (!(time > 1e-4f)) return;
+        const float speed = g.speed(), was = told_, own = quad::length(drone_.speed);
+        const Vec went = (at - last_) * (1 / time);
+        const bool stopped = was > 1.5f && speed < 0.1f, slower = speed < 0.6f * was - 1;
+        // Only a drone that has lost its speed and hasn't come along either has hit something.
+        if (stopped || (slower && quad::dot(went, drone_.speed) < (0.6f * own - 1) * own)) {
+            const float much = quad::length(went);
+            drone_.speed = stopped || much < 1e-3f ? Vec{} : went * (std::min(much, own) / much);
+            bias_ = carry_ = owed_ = {}, hits_++;
+            return;
+        }
+        if (speed > 0.8f * was - 1) {  // not while it leans on something: that would pile up
+            carry_ = most(carry_ + (drone_.speed - went) * 0.8f, 45);
+            owed_ = most(owed_ + (drone_.speed - went) * time, 1);  // metres it is off its way
+        }
+        bias_ = carry_ + owed_ * 2;
+    }
+    static Vec most(Vec v, float limit) {
+        const float much = quad::length(v);
+        return much > limit ? v * (limit / much) : v;
     }
 
     void look(const Settings& c, float time) {
@@ -204,7 +235,8 @@ private:
     float lens_ = 0;
     int hits_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
-    Vec last_, from_, bias_, eye_;
+    bool over_ = false;  // upside down
+    Vec last_, from_, bias_, eye_, carry_, owed_;
     Hint hint_ = Hint::NONE;
 };
 

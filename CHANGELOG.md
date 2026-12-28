@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.3
+
+- Upside down, the drone no longer goes up and down. The game turns a drone that leans past some 60 degrees back by 24
+  degrees every frame, and that also pushes it along, by up to 34 m/s, which its speed doesn't show. ViceDrone took this
+  for hitting something and flew on that way. It now takes the push off and tells it from a real collision. The flight the
+  right way up is unchanged.
+
 ## 0.13.2
 
 - A flight recorder for finding faults: `record=1` under `[debug]` in the ini writes each flight to `ViceDrone-flight.csv`. Off by default, and the flight is the same.
