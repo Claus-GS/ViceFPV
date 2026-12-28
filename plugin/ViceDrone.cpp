@@ -156,7 +156,7 @@ struct Game {
 
 const char kDefaults[] =
     "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9, in a drone race) changes\r\n"
-    "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
+    "; all but the usb and prop lines. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
     "; The order of the first four channels: A roll, E pitch, T throttle, R yaw. AETR is what ELRS uses.\r\n"
@@ -179,10 +179,21 @@ const char kDefaults[] =
     "angle_limit=55\r\n"
     "\r\n"
     "[drone]\r\n"
-    "; Thrust to weight, top speed in km/h, and gravity (1 is real).\r\n"
-    "power=7\r\n"
-    "top_speed=140\r\n"
+    "; Weight ready to fly and thrust of all motors in grams, top speed in km/h, gravity (1 is real). prop: the speed at which\r\n"
+    "; the props stop pulling, km/h. These are a KayouMini 2.5's: 1103 8000 kV, 2.5 inch props, 2S.\r\n"
+    "weight=85\r\n"
+    "thrust=663\r\n"
+    "top_speed=110\r\n"
+    "prop=165\r\n"
     "gravity=1\r\n"
+    "\r\n"
+    "[tune]\r\n"
+    "; Betaflight's P, I and D. These are Kayou Frames' for the KayouMini. tpa and idle in percent.\r\n"
+    "roll=75 134 50\r\n"
+    "pitch=78 141 57\r\n"
+    "yaw=75 134 0\r\n"
+    "tpa=65\r\n"
+    "idle=7\r\n"
     "\r\n"
     "[camera]\r\n"
     "; fpv=0 keeps the game's own view. Tilt and field of view in degrees.\r\n"
@@ -251,6 +262,15 @@ quad::Rate rates(const wchar_t* key) {
 
 using settings::Config;
 
+void tune(const wchar_t* key, quad::Pid& at) {
+    char t[64];
+    text(L"tune", key, L"", t, sizeof(t));
+    float p, i, d;
+    if (sscanf(t, "%f %f %f", &p, &i, &d) == 3 && std::isfinite(p + i + d))
+        at = {std::clamp(p, 1.f, 250.f), std::clamp(i, 0.f, 250.f), std::clamp(d, 0.f, 250.f)};
+    else if (*t) log("tune: \"%s\" should be three numbers, P, I and D: the KayouMini's are used", t);
+}
+
 Config readIni() {
     Config c;
     char t[64];
@@ -266,8 +286,17 @@ Config readIni() {
     text(L"rates", L"mode", L"acro", t, sizeof(t));
     c.fly.quad.angle = !_stricmp(t, "angle");
     c.fly.quad.angleMost = value(L"rates", L"angle_limit", 55, 10, 80);
-    c.fly.quad.power = value(L"drone", L"power", 7, 1.5f, 20);
-    c.fly.quad.topSpeed = value(L"drone", L"top_speed", 140, 30, 300) / 3.6f;
+    text(L"drone", L"weight", L"", t, sizeof(t));
+    if (*t) {
+        quad::Setup& q = c.fly.quad;
+        const quad::Setup u;
+        q.weight = value(L"drone", L"weight", u.weight, 40, 1000);
+        q.thrust = std::max(value(L"drone", L"thrust", u.thrust, 100, 8000), q.weight * 1.5f);
+        q.topSpeed = value(L"drone", L"top_speed", 110, 30, 300) / 3.6f;
+        q.prop = std::max(value(L"drone", L"prop", 165, 40, 600) / 3.6f, q.topSpeed * 1.2f);
+        q.tpa = value(L"tune", L"tpa", u.tpa, 0, 100), q.idle = value(L"tune", L"idle", u.idle, 2, 20);
+        tune(L"roll", q.tuneRoll), tune(L"pitch", q.tunePitch), tune(L"yaw", q.tuneYaw);
+    }  // (else from before 0.3.0, whose drone had no weight: it becomes the KayouMini, and upgrade() writes that down)
     c.fly.quad.gravity = value(L"drone", L"gravity", 1, 0.2f, 3);
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
     c.fly.tilt = value(L"camera", L"tilt", 25, -30, 80);
@@ -282,6 +311,20 @@ Config readIni() {
     text(L"pad", L"toggle", L"none", t, sizeof(t));
     if (!settings::padFrom(t, c.padToggle)) log("[pad] toggle: \"%s\" should be two buttons or more, or none", t);
     return c;
+}
+
+// A file from before 0.3.0 gets the KayouMini's lines. Rates, camera and controls stay as they are.
+void upgrade(const Config& c) {
+    char t[64];
+    text(L"drone", L"weight", L"", t, sizeof(t));
+    if (*t) return;
+    settings::lines(c, [](const char* section, const char* key, const std::string& t) {
+        if (strcmp(section, "drone") && strcmp(section, "tune")) return;
+        const auto wide = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };
+        WritePrivateProfileStringW(wide(section).c_str(), wide(key).c_str(), wide(t).c_str(), g_ini);
+    });
+    WritePrivateProfileStringW(L"drone", L"power", nullptr, g_ini);
+    log("the drone is a KayouMini 2.5 now, with its tune: the ini's power line is gone, weight and thrust are there instead");
 }
 
 uint64_t iniTime() {  // when it was last written
@@ -535,7 +578,7 @@ void onUnload() { leave(exists(g_game.drone)); }
 
 void scriptMain() {
     findIni();
-    g_config = g_saved = readIni(), g_iniTime = iniTime();  // (here, so the start of a race needn't wait for the disk)
+    g_config = g_saved = readIni(), upgrade(g_config), g_iniTime = iniTime();  // (here, so the start of a race needn't wait for the disk)
     if (pOnUnload) pOnUnload(g_module, onUnload);
     log("%s loaded", VD_VERSION_STR);
     for (;;) pWait(tick());

@@ -49,7 +49,13 @@ static void hold(uint16_t pad, int n) { S->pad = pad, frames(n), S->pad = 0, fra
 
 int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
+    // an ini from 0.1.0 or 0.2.0
     DeleteFileW(L"ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"power", L"7", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"top_speed", L"140", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"rates", L"roll", L"70 670 0", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceDrone.ini");
     const HMODULE vh = LoadLibraryW(L"ViceHook.dll");
     S = reinterpret_cast<State* (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "state")))();
     g_tick = reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "tick")));
@@ -61,6 +67,8 @@ int main() {
 
     g_tick();
     CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
+    CHECK(ini(L"drone", L"power") == "?" && ini(L"drone", L"weight") == "85" && ini(L"drone", L"top_speed") == "110" && ini(L"tune", L"roll") == "75 134 50" &&
+          ini(L"camera", L"tilt") == "35", "an older file gets the KayouMini, the rest stays");
     S->natives = 0, g_tick();
     CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");
     S->seat = 100, g_tick(), S->natives = 0, g_tick();

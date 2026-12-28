@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0
+
+- The drone is a KayouMini 2.5 now: 85 g ready to fly, 7.8 to 1 thrust to weight, and Kayou Frames' Betaflight 4.4 tune.
+- The flight is worked out from four motors, the drone's weight and Betaflight's PID loop, no longer from a fixed response.
+- In the menu: weight, thrust and a page for the tune. Cross on "Drone" brings the KayouMini back.
+- An older `ViceDrone.ini` gets the KayouMini's lines. Rates, camera and controls stay.
+
 ## 0.2.0
 
 - A settings menu in the drone races: R1 and D-pad right held, or F9. Rates, flight mode, drone, camera, and controls that are

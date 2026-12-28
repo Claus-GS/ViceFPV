@@ -111,6 +111,22 @@ inline int preset(const Config& c) {  // -1: the player's own
     return -1;
 }
 
+// The drone and its tune are a KayouMini 2.5's, as quad.h has it. (Gravity, rates and mode aren't the drone's.)
+inline bool kayouMini(const Config& c) {
+    static const quad::Setup u;
+    const quad::Setup& q = c.fly.quad;
+    const auto like = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
+    const auto tune = [&](const quad::Pid& a, const quad::Pid& b) { return like(a.p, b.p) && like(a.i, b.i) && like(a.d, b.d); };
+    return like(q.weight, u.weight) && like(q.thrust, u.thrust) && like(q.topSpeed, u.topSpeed) && like(q.prop, u.prop) && like(q.tpa, u.tpa) &&
+           like(q.idle, u.idle) && tune(q.tuneRoll, u.tuneRoll) && tune(q.tunePitch, u.tunePitch) && tune(q.tuneYaw, u.tuneYaw);
+}
+inline void makeKayouMini(Config& c) {
+    static const quad::Setup u;
+    quad::Setup& q = c.fly.quad;
+    q.weight = u.weight, q.thrust = u.thrust, q.topSpeed = u.topSpeed, q.prop = u.prop, q.tpa = u.tpa, q.idle = u.idle;
+    q.tuneRoll = u.tuneRoll, q.tunePitch = u.tunePitch, q.tuneYaw = u.tuneYaw;
+}
+
 inline std::string number(float v) {  // as short as it goes
     char t[24];
     snprintf(t, sizeof(t), "%.2f", v);
@@ -131,7 +147,10 @@ void lines(const Config& c, F each) {
     each("radio", "channels", channelsText(c.at)), each("radio", "reverse", back), each("radio", "arm_channel", std::to_string(c.arm));
     each("rates", "roll", rate(q.roll)), each("rates", "pitch", rate(q.pitch)), each("rates", "yaw", rate(q.yaw));
     each("rates", "mode", std::string(q.angle ? "angle" : "acro")), each("rates", "angle_limit", number(q.angleMost));
-    each("drone", "power", number(q.power)), each("drone", "top_speed", number(std::round(q.topSpeed * 3.6f)));
+    const auto pid = [](const quad::Pid& t) { return number(t.p) + " " + number(t.i) + " " + number(t.d); };
+    each("tune", "roll", pid(q.tuneRoll)), each("tune", "pitch", pid(q.tunePitch)), each("tune", "yaw", pid(q.tuneYaw));
+    each("tune", "tpa", number(q.tpa)), each("tune", "idle", number(q.idle));
+    each("drone", "weight", number(q.weight)), each("drone", "thrust", number(q.thrust)), each("drone", "top_speed", number(std::round(q.topSpeed * 3.6f)));
     each("drone", "gravity", number(q.gravity));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
     each("camera", "fov", number(c.fly.lens)), each("camera", "hide_drone", std::string(c.fly.hide ? "1" : "0"));

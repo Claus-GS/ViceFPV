@@ -71,7 +71,7 @@ static void flight() {
     CHECK(quad::forward(fly({0, 0.5f, 0, 0}, 0.2f).q).z < -0.1f, "pitch forward drops the nose");
     CHECK(quad::forward(fly({0, 0, 0.5f, 0}, 0.2f).q).x > 0.1f, "yaw right turns the nose right");
     CHECK(fly({0, 0, 0, 1}, 1).speed.z > 15, "full throttle climbs");
-    CHECK(fly({}, 1).speed.z < -7, "no throttle falls");
+    CHECK(fly({}, 1).speed.z < -5, "no throttle falls");
     // it stays where it was put: acro
     quad::Drone d;
     d.reset({}, 0);
@@ -89,9 +89,30 @@ static void flight() {
     c.angle = false;
     // the top speed set is the one it has
     d.reset({}, 0);
-    d.q = quad::turn({-std::acos(1 / c.power), 0, 0});
-    for (int i = 0; i < 3000; i++) d.step({0, 0, 0, 1}, c, 0.01f), d.speed.z = 0;
-    CHECK(near(quad::length(d.speed), c.topSpeed, 1.5f), "top speed");
+    c.angle = true, c.angleMost = 80;
+    float quick = 0;
+    for (float lean = 0.6f; lean <= 1; lean += 0.01f) {  // the lean that neither climbs nor falls, flat out
+        d.reset({}, 0);
+        for (int i = 0; i < 1000; i++) d.step({0, lean, 0, 1}, c, 0.01f);
+        if (d.speed.z > -0.5f) quick = std::max(quick, std::hypot(d.speed.x, d.speed.y));
+    }
+    c.angle = false, c.angleMost = 55;
+    printf("level, flat out: %.0f km/h\n", quick * 3.6);
+    CHECK(near(quick, c.topSpeed, 2), "top speed");
+    // the KayouMini's tune on its weight: quick, and it stops where it is told
+    for (int axis = 0; axis < 3; axis++) for (float gas : {0.f, 0.33f, 1.f}) {
+        d.reset({}, 0);
+        const auto turn = [&](float stick) { d.step({axis == 0 ? stick : 0, axis == 1 ? stick : 0, axis == 2 ? stick : 0, gas}, c, 0.001f); const quad::Vec w = d.spin(); return (axis == 0 ? w.y : axis == 1 ? -w.x : -w.z) / quad::kRad; };
+        for (int i = 0; i < 200; i++) turn(0);
+        float at60 = 0, top = 0, back = 0;
+        for (int i = 0; i < 400; i++) { const float w = turn(1); top = std::max(top, w); if (i == 60) at60 = w; }
+        for (int i = 0; i < 300; i++) back = std::min(back, turn(0));
+        CHECK(at60 > 600 && top < 670 * 1.12f && back > -80, "a sharp turn, without wobble");
+    }
+    // weight counts
+    const auto climb = [&](float grams) { quad::Setup h = c; h.weight = grams; quad::Drone e; e.reset({}, 0); for (int i = 0; i < 50; i++) e.step({0, 0, 0, 1}, h, 0.01f); return e.speed.z; };
+    CHECK(climb(85) > climb(120) * 1.25f, "heavier climbs slower");
+    CHECK(near(c.ratio(), 7.8f, 0.01f), "7.8 to 1");
     // the same flight at 30 and 240 frames a second
     auto at = [&](float dt) { quad::Drone e; e.reset({}, 0); for (int i = 0, n = int(std::lround(1 / dt)); i < n; i++) e.step({0.1f, 0.2f, 0, 0.5f}, c, dt); return e.at; };
     CHECK(quad::length(at(1 / 30.f) - at(1 / 240.f)) < 0.5f, "the frame rate doesn't change the flight");
@@ -253,7 +274,7 @@ static void menuTest() {
     // every row of every page takes every button, and stays within its limits
     struct None { void rect(float, float, float, float, uint32_t) {} void text(const char* t, float, float, float, uint32_t, int) { empty += !t || !*t; } int empty = 0; } none;
     settings::Config d;
-    for (int page = 0; page < 4; page++) for (int row = 0; row < 12; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
+    for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
         Menu o;
         o.open(), o.go(page, 0);
         for (int i = 0; i < row; i++) in.press = DOWN, o.frame(in, d);
@@ -261,12 +282,15 @@ static void menuTest() {
         in.press = NOTHING;
     }
     CHECK(!none.empty, "every text is there");
-    CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.power >= 1.5f && d.fly.lens <= 130, "within limits");
-    // top speed goes by 5 km/h
-    m.go(1, 1), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
+    CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.weight >= 40 && d.fly.quad.thrust <= 8000 && d.fly.lens <= 130, "within limits");
+    // top speed goes by 5 km/h; the drone's row brings the KayouMini back
+    m.go(1, 3), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
     CHECK(std::lround(c.fly.quad.topSpeed * 3.6f) == 145, "145 km/h");
+    CHECK(!settings::kayouMini(c), "no KayouMini any more");
+    m.go(2, 0), press(RIGHT), CHECK(c.fly.quad.tuneRoll.p == 76, "roll P 76");
+    m.go(1, 0), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
     // a stick: pitch by moving CH4 down; yaw gets CH2
-    m.go(3, 1), press(OK), run(0.3f);
+    m.go(4, 1), press(OK), run(0.3f);
     CHECK(m.binding(), "waits for the stick");
     in.channels[3] = -0.9f, run(0.1f), in.channels[3] = 0;
     CHECK(!m.binding() && c.at[1] == 3 && c.back[1] && c.at[3] == 1, "pitch on CH4 reversed, yaw on CH2");
@@ -277,10 +301,10 @@ static void menuTest() {
     press(OK), run(7);
     CHECK(!m.binding() && c.at[1] == 3, "no stick moved: as it was");
     // the arm switch, by its low end
-    m.go(3, 4), in.channels[5] = 1, press(OK), run(0.3f), in.channels[5] = -1, run(0.1f);
+    m.go(4, 4), in.channels[5] = 1, press(OK), run(0.3f), in.channels[5] = -1, run(0.1f);
     CHECK(c.arm == -6, "CH6 low");
     // the pad: one button isn't enough
-    m.go(3, 5), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
+    m.go(4, 5), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
     CHECK(m.binding() && c.padMenu == usual.padMenu, "one alone isn't taken");
     in.pad = 0x100, run(0.05f), in.pad = 0x102, run(0.05f), in.pad = 2, run(0.02f), in.pad = 0, run(0.1f);
     CHECK(!m.binding() && c.padMenu == 0x102 && settings::padText(c.padMenu) == "L1 + Down", "L1 and down");
@@ -288,7 +312,7 @@ static void menuTest() {
     CHECK(settings::padFrom("l1 + down", mask) && mask == 0x102 && settings::padFrom("none", mask) && !mask && !settings::padFrom("R1", mask) &&
           !settings::padFrom("R1 + Banana", mask) && !settings::padFrom("", mask), "read back");
     // keys: the two swap rather than share one
-    m.go(3, 8), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
+    m.go(4, 8), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
     CHECK(c.key == 0x78 && c.menuKey == 0x76, "F9 for the radio: the menu gets F7");
     press(BACK);
     CHECK(!m.isOpen(), "Circle closes it");

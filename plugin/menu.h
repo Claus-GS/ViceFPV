@@ -93,7 +93,7 @@ public:
     void go(int page, int row) { page_ = page, row_[page] = row; }
 
 private:
-    enum Kind { NUMBER, SWITCH, PRESET, AXIS, ARM, KEY, PAD };
+    enum Kind { NUMBER, SWITCH, PRESET, DRONE, AXIS, ARM, KEY, PAD };
     struct Row {
         const char* name;
         std::string value;
@@ -109,8 +109,8 @@ private:
         uint32_t* pad = nullptr;
     };
     enum class Wait { NONE, LET_GO, READY };
-    static constexpr int kPages = 4;
-    static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Camera", "Controls"};
+    static constexpr int kPages = 5;
+    static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Tune", "Camera", "Controls"};
 
     // The page's rows. (Its pointers go into C; drawing only reads them.)
     std::vector<Row> list(const Config& from) const {
@@ -153,10 +153,23 @@ private:
             flip("Flight mode", "Acro holds its angle. Angle levels itself when you let go", q.angle, u.angle, "Angle", "Acro");
             number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, " deg");
         } else if (page_ == 1) {
-            number("Power", "Thrust to weight. Higher climbs harder", q.power, 0.5f, 1.5f, 20, u.power, " : 1");
+            v.push_back({"Drone", settings::kayouMini(c) ? "KayouMini 2.5" : "Your own", "Cross: the KayouMini 2.5 again, with its tune", DRONE, false});
+            number("Weight", "Ready to fly, with the battery. Heavier is slower to climb and to turn", q.weight, 5, 40, 1000, u.weight, " g");
+            number("Thrust", "All four motors at full throttle", q.thrust, 20, 100, 8000, u.thrust, " g");
+            v.back().value += "  (" + settings::number(std::round(q.ratio() * 10) / 10) + " : 1)";
             number("Top speed", "Level and flat out", q.topSpeed, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.topSpeed, " km/h", 3.6f);
             number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
         } else if (page_ == 2) {
+            struct Axis { const char *p, *i, *d; quad::Pid& t; const quad::Pid& u; };
+            for (const Axis& x : {Axis{"Roll P", "Roll I", "Roll D", q.tuneRoll, u.tuneRoll}, Axis{"Pitch P", "Pitch I", "Pitch D", q.tunePitch, u.tunePitch},
+                                  Axis{"Yaw P", "Yaw I", "Yaw D", q.tuneYaw, u.tuneYaw}}) {
+                number(x.p, "As in Betaflight: how hard it goes for the turn you ask for", x.t.p, 1, 10, 200, x.u.p, "");
+                number(x.i, "As in Betaflight: how firmly it holds its angle", x.t.i, 1, 0, 250, x.u.i, "");
+                number(x.d, "As in Betaflight: brakes the turn. Too little and it overshoots", x.t.d, 1, 0, 150, x.u.d, "");
+            }
+            number("TPA", "Less D at high throttle", q.tpa, 5, 0, 100, u.tpa, " %");
+            number("Motor idle", "How fast the props turn at zero throttle", q.idle, 0.5f, 2, 20, u.idle, " %");
+        } else if (page_ == 3) {
             flip("FPV camera", "Off: the game's own view", c.fly.camera, true, "On", "Off");
             number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, " deg");
             number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, " deg");
@@ -200,6 +213,9 @@ private:
                 q.roll = q.pitch = q.yaw = settings::kPresets[to].rate;
                 break;
             }
+            case DRONE:
+                if (m == OK || m == RESET) settings::makeKayouMini(c);
+                break;
             case AXIS:
                 if (m == RESET) settings::bind(c, r.which, r.which), c.back[r.which] = false;
                 else if (turn) c.back[r.which] = !c.back[r.which];

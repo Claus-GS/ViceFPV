@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-0.1.0 has been flown in the game. **0.2.0 has not yet:** its menu and its camera pass their tests outside it.
+0.1.0 and 0.2.0 have been flown in the game. **0.3.0 has not yet:** its new flight passes its tests outside it.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.2.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.3.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -27,12 +27,28 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 
 Your pad's buttons still work, for restarting or leaving a race. Without a radio the races are as they always were.
 
+## The drone
+
+A [KayouMini 2.5](https://kayou-frames.com/en/kayoumini-2-5.html): 1103 8000 kV motors, Gemfan 2520 props, 2S.
+
+| From its page | |
+|---|---|
+| Thrust to weight | 7.8 : 1 (663 g at 85 g) |
+| P, I, D | roll 75 134 50, pitch 78 141 57, yaw 75 134 0 |
+| TPA, idle, I-term relax | D 65 % from 1350 us, 7 %, 15 Hz on roll and pitch |
+
+The weight, 85 g with a 2S 420 mAh pack, is [a real build's](https://rotorbuilds.com/build/33471) and within the page's 70 to 100 g.
+**Worked out here, not from the page:** the top speed (110 km/h), the motors' response and how the weight is spread. The page has no
+rates, so yours are used. Its filters, notch and ESC settings fight the noise of a real gyro and motors. There is none here, so
+they are left out, as are throttle boost and anti gravity.
+
 ## Settings
 
-The menu has four pages, and what you change counts at once:
+The menu has five pages, and what you change counts at once:
 
 - **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
-- **Drone:** power, top speed, gravity.
+- **Drone:** weight, thrust, top speed, gravity. Cross on the first row brings the KayouMini 2.5 back.
+- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle.
 - **Camera:** FPV or the game's view, tilt, field of view, whether the drone's body is drawn.
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
   and keys for the menu and for switching the radio off and on.
@@ -45,7 +61,7 @@ It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it 
 ## What it costs, and other mods
 
 - **Outside the race's drone:** two natives, twice a second. No thread, no drawing.
-- **In flight:** about ten natives a frame and under a microsecond of sums. The menu is only drawn while it is open. After each race
+- **In flight:** about ten natives a frame and a few microseconds of sums. The menu is only drawn while it is open. After each race
   `ViceHook.log` says how smooth it ran and what this mod took.
 - It hooks nothing and changes nothing in the game's code or memory.
 - **ViceUnleashed:** it takes the race's drone (`dzy200`) for a helicopter, so its air camera is on in the races. That camera only
