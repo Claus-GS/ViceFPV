@@ -103,6 +103,7 @@ private:
 
     void fly(Vec at, const Radio& r, const Settings& c, float time) {
         const float step = quad::length(at - last_), longest = std::max(time, before_);
+        const bool missed = time > 1.5f * before_;  // the game went on for a frame or more without this
         before_ = time;
         if (step > kJump + 3 * told_ * longest) wait(at);  // set back to the start: the pilot begins again
         const float throttle = r.sticks.throttle;
@@ -118,13 +119,15 @@ private:
             if (low_ && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
         }
         if (up_) {
-            if (over_) agreeOver(at, time);
+            if (over_) agreeOver(at, time, missed);
             else agree(at, step);
             drone_.at = at;
             drone_.step(r.sticks, c.quad, std::min(time, 0.1f));
             const float upright = quad::up(drone_.q).z;
             if (!over_ && upright < 0) over_ = true, carry_ = bias_, owed_ = {};
             else if (over_ && upright > kRighted) over_ = false;
+            else if (over_) carry_ = swung(carry_, leant_, drone_.q), bias_ = carry_ + owed_ * 2;
+            leant_ = drone_.q;
             const Vec v = drone_.speed + bias_;
             told_ = quad::length(v);
             g.point(quad::angles(drone_.q));
@@ -166,9 +169,10 @@ private:
     }
 
     // The same, upside down. Past some 60 degrees the game turns the drone back by 24 degrees every frame, and that takes
-    // it along, by up to 34 m/s, which its speed doesn't show. The way it went tells. Measured in a recorded flight: this
-    // push changes slowly and doesn't depend on the speed given, so what it was in the last frame is taken off in the next.
-    void agreeOver(Vec at, float time) {
+    // it along, by up to 40 m/s, which its speed doesn't show. The way it went tells. Measured in recorded flights: this
+    // push doesn't depend on the speed given and changes slowly for the way the drone leans, so what it was in the last
+    // frame is taken off in the next, swung round with the lean. In a frame MISSED here it is another: nothing to learn.
+    void agreeOver(Vec at, float time, bool missed) {
         if (!(time > 1e-4f)) return;
         const float speed = g.speed(), was = told_, own = quad::length(drone_.speed);
         const Vec went = (at - last_) * (1 / time);
@@ -181,10 +185,26 @@ private:
             return;
         }
         if (speed > 0.8f * was - 1) {  // not while it leans on something: that would pile up
-            carry_ = most(carry_ + (drone_.speed - went) * 0.8f, 45);
+            if (!missed) carry_ = most(carry_ + (drone_.speed + owed_ * 2 - went) * 0.8f, 45);
             owed_ = most(owed_ + (drone_.speed - went) * time, 1);  // metres it is off its way
         }
         bias_ = carry_ + owed_ * 2;
+    }
+    // The game turns the drone back round the level axis square to its lean, and pushes it square to that axis: (y, -x, -1.5 x)
+    // times a strength, in the drone's own axes, for an axis (x, y). Nearly upside down a small move of the stick swings that
+    // axis right round, and the push with it. What C has besides that shape stays as it is on the drone.
+    static Vec swung(Vec c, quad::Quat was, quad::Quat now) {
+        const auto axis = [](quad::Quat q) {
+            const float x = -quad::forward(q).z, y = quad::right(q).z, much = std::hypot(x, y);
+            return much > 1e-4f ? Vec{x / much, y / much, 0} : Vec{};
+        };
+        const Vec a = axis(was), b = axis(now);
+        Vec own{quad::dot(c, quad::right(was)), quad::dot(c, quad::forward(was)), quad::dot(c, quad::up(was))};
+        if (quad::length(a) > 0.5f && quad::length(b) > 0.5f) {
+            const float strength = own.x * a.y - own.y * a.x;
+            own = own + Vec{b.y - a.y, a.x - b.x, -1.5f * (b.x - a.x)} * strength;
+        }
+        return most(quad::right(now) * own.x + quad::forward(now) * own.y + quad::up(now) * own.z, 45);
     }
     static Vec most(Vec v, float limit) {
         const float much = quad::length(v);
@@ -235,7 +255,8 @@ private:
     float lens_ = 0;
     int hits_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
-    bool over_ = false;  // upside down
+    bool over_ = false;   // upside down
+    quad::Quat leant_;    // as it was pointed in the last frame
     Vec last_, from_, bias_, eye_, carry_, owed_;
     Hint hint_ = Hint::NONE;
 };

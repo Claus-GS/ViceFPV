@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.13.4
+
+- Almost exactly upside down, the drone shakes much less. The game's push swings right round there with the smallest lean,
+  and ViceDrone now swings what it takes off along with it. The flight the right way up is unchanged.
+
 ## 0.13.3
 
 - Upside down, the drone no longer goes up and down. The game turns a drone that leans past some 60 degrees back by 24

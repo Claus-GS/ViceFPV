@@ -16,6 +16,7 @@ struct World {
     bool frozen = false, plain = true, cam = false, camShown = true, camBroken = false, looseOnly = false, loose = false, shown = true;
     float wallY = 1e9f, hover = 0;  // HOVER: how much of the given speed the game takes off a frame
     float snap = 0;  // times the game's push on a drone that is upside down, as recorded
+    bool leans = false;  // that push as it goes with the lean, not as it went by in time
     float over = 0, floorZ = -1e9f;
     int moves = 0, points = 0, camOffs = 0, backs = 0;
     std::string said;
@@ -52,11 +53,24 @@ struct World {
         if (i == kLast) return kPush[kLast];
         return kPush[i] + (kPush[i + 1] - kPush[i]) * ((t - kAt[i]) / (kAt[i + 1] - kAt[i]));
     }
+    // The same by the lean, as fitted to the flight of 04:19 UTC that day: side and height of the push by degrees from upside down.
+    static Vec pushFor(Vec angles) {
+        static constexpr float kFrom[] = {0, 4.5f, 7.5f, 10.5f, 14, 18, 25, 37, 52, 90}, kSide[] = {30, 17.5f, 11.8f, 8.2f, 6.1f, 4.4f, 3.1f, 1.3f, 0.4f, 0},
+                               kHigh[] = {43, 38, 27.6f, 20.2f, 14.5f, 8.7f, 5.5f, 5.4f, 3.3f, 0};
+        const quad::Quat q = quad::heading(angles.z) * quad::turn({angles.x, 0, 0}) * quad::turn({0, angles.y, 0});
+        const float x = -quad::forward(q).z, y = quad::right(q).z, much = std::max(std::hypot(x, y), 1e-5f);
+        const float from = std::min(std::acos(std::clamp(-quad::up(q).z, -1.f, 1.f)) / quad::kRad, 89.f);
+        int i = 0;
+        while (kFrom[i + 1] < from) i++;
+        const float k = (from - kFrom[i]) / (kFrom[i + 1] - kFrom[i]);
+        const float side = kSide[i] + (kSide[i + 1] - kSide[i]) * k, high = kHigh[i] + (kHigh[i + 1] - kHigh[i]) * k;
+        return (quad::right(q) * (y * side) - quad::forward(q) * (x * side) - quad::up(q) * (x * high)) * (1 / much);
+    }
     void physics(float dt) {
         if (frozen) { v = {}; return; }
         v = v * (1 - hover);
         at = at + v * dt;
-        if (snap > 0 && std::cos(rot.x) * std::cos(rot.y) < 0) at = at + push(over += dt) * (snap * dt);
+        if (snap > 0 && std::cos(rot.x) * std::cos(rot.y) < 0) at = at + (leans ? pushFor(rot) : push(over += dt)) * (snap * dt);
         else over = 0;
         if (at.z < floorZ) at.z = floorZ, v.z = std::max(v.z, 0.f);
         if (at.y > wallY) at.y = wallY, v.y = 0;
@@ -307,6 +321,28 @@ static void upsideDown() {
         for (int i = 0; i < 60 && quad::up(t[0].p.drone().q).z < 0.97f; i++) for (Run& u : t) u.go(dt * 0.5f, dt);
         for (Run& u : t) u.r.sticks.roll = 0, u.go(1, dt);
         CHECK(quad::length(t[1].w.at - t[0].w.at) < 2.5f && quad::length(t[1].w.v - t[0].w.v) < 1, "and upright again it flies on as if nothing had been");
+    }
+    // Rocked through exactly upside down, past it on one side by a degree or two: the push swings right round.
+    for (const float past : {0.004f, 0.02f, 0.06f}) {
+        Run t[2];
+        constexpr float dt = 1 / 60.f;
+        for (Run& u : t) u.w.at.z = 300, u.w.leans = true, u.w.snap = &u == &t[1], u.takeOff(0.6f), u.go(1.5f, dt), u.r.sticks.roll = 1;
+        for (int i = 0; i < 30 && quad::up(t[0].p.drone().q).z > -0.9f; i++) for (Run& u : t) u.go(dt * 0.5f, dt);
+        float shake = 0, apart = 0;
+        Vec off;
+        for (int i = 0; i < 180; i++) {
+            const quad::Quat q = t[0].p.drone().q;
+            const float s = float(i) * dt, want = 0.35f * std::cos(s * 5);  // the lean to each side, and PAST fore and aft
+            const auto stick = [](float rate) { return std::clamp(rate / (70 * quad::kRad), -0.6f, 0.6f); };
+            for (Run& u : t) u.r.sticks = {stick((want - quad::right(q).z) * 14), stick((past - quad::forward(q).z) * 14), 0, 0.1f};
+            for (Run& u : t) u.go(dt * 0.5f, dt);
+            const Vec now = t[1].w.at - t[0].w.at;
+            if (i > 40) shake = std::max(shake, quad::length(now - off));
+            off = now, apart = std::max(apart, quad::length(now));
+        }
+        printf("  rocked %.1f degrees past upside down: shakes by up to %.2f m a frame, %.2f m off its way\n", past / quad::kRad, shake, apart);
+        CHECK(quad::up(t[0].p.drone().q).z < -0.85f, "it is still upside down");
+        CHECK(!t[1].p.hits() && shake < 0.15f && apart < 0.8f, "the push is taken off as it swings");
     }
     Run t;  // onto the ground, upside down
     t.w.floorZ = 25, t.w.snap = 0.1f, t.takeOff(0.6f), t.go(0.5f), t.r.sticks.roll = 1;
