@@ -7,3 +7,4 @@ HidD_SetNumInputBuffers=TestBuffers
 HidP_GetCaps=TestCaps
 HidP_GetSpecificValueCaps=TestValueCaps
 HidP_GetUsageValue=TestValue
+HidP_GetUsages=TestUsages

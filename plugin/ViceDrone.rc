@@ -6,11 +6,13 @@
 103 RCDATA "../assets/icon-camera-on.png"
 104 RCDATA "../assets/icon-controls.png"
 105 RCDATA "../assets/icon-controls-on.png"
-106 RCDATA "../assets/BarlowSemiCondensed-SemiBold.ttf"
-107 RCDATA "../assets/BarlowSemiCondensed-Medium.ttf"
-108 RCDATA "../assets/Yellowtail-Regular.ttf"
-109 RCDATA "../assets/Barlow-OFL.txt"
-110 RCDATA "../assets/Yellowtail-LICENSE.txt"
+106 RCDATA "../assets/icon-drone.png"
+107 RCDATA "../assets/icon-drone-on.png"
+108 RCDATA "../assets/BarlowSemiCondensed-SemiBold.ttf"
+109 RCDATA "../assets/BarlowSemiCondensed-Medium.ttf"
+110 RCDATA "../assets/Yellowtail-Regular.ttf"
+111 RCDATA "../assets/Barlow-OFL.txt"
+112 RCDATA "../assets/Yellowtail-LICENSE.txt"
 
 VS_VERSION_INFO VERSIONINFO
 FILEVERSION VD_VERSION_MAJOR, VD_VERSION_MINOR, VD_VERSION_PATCH, 0

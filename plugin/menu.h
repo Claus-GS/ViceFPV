@@ -3,6 +3,7 @@
 #pragma once
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "panel.h"
@@ -21,7 +22,8 @@ struct Input {
     uint32_t pad = 0;        // the pad's buttons held now
     bool radio = false;      // there is one
     const char* missing = "No radio on USB";  // while there is none: what is wrong
-    float channels[settings::kChannels] = {};
+    float channels[settings::kInputs] = {};
+    int launch = 0;          // the first page's first row: 1 Launch drone, 2 Stop drone, 0 no such row (in a race)
     float time = 0;          // seconds since the last frame
     panel::Prompts prompts = panel::Prompts::PLAYSTATION;  // what is in the player's hands, for the foot's buttons
 };
@@ -30,11 +32,14 @@ class Menu {
 public:
     bool isOpen() const { return open_; }
     bool binding() const { return wait_ != Wait::NONE; }
-    void open() { open_ = true, wait_ = Wait::NONE, repeat_ = 0, page_ = kHome, row_[kHome] = first_ = 0; }
+    bool launched() { return std::exchange(launched_, false); }  // that row was chosen, and the menu has closed
+    void open() { launched_ = false, open_ = true, wait_ = Wait::NONE, repeat_ = 0, page_ = kHome, row_[kHome] = first_ = 0; }
     void close() { open_ = false, wait_ = Wait::NONE; }
 
     void frame(const Input& in, Config& c) {
         if (!open_) return;
+        extra_ = in.launch != 0;
+        row_[kHome] = std::min(row_[kHome], kPages + extra_ - 1);
         if (binding()) return bindFrom(in, c);
         Move m = in.press;
         // held: again after 0.4 s, then ever faster
@@ -52,7 +57,7 @@ public:
         else if (m == DOWN) row = (row + 1) % n;
         else if (m == PAGE_BACK) turnTo((page_ + kPages - 1) % kPages);
         else if (m == PAGE_ON) turnTo((page_ + 1) % kPages);
-        else if (m == BACK) row_[kHome] = page_, page_ = kHome, first_ = 0;
+        else if (m == BACK) row_[kHome] = page_ + extra_, page_ = kHome, first_ = 0;
         else act(rows[size_t(row)], m, c);
     }
 
@@ -66,11 +71,13 @@ public:
         std::vector<panel::Row> shown;
         if (page_ == kHome) {
             look.title = "ViceDrone";
-            look.status = in.radio ? std::string("Radio connected, the drone waits") : std::string(in.missing);
+            look.status = in.radio ? std::string(in.launch == 1 ? "Radio connected" : "Radio connected, the drone waits") : std::string(in.missing);
             look.statusColor = in.radio ? panel::kGood : panel::kWarn;
             const std::string values[kPages] = {c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
+            if (in.launch) shown.push_back({Kind::ACTION, in.launch == 1 ? "Launch drone" : "Stop drone", "",
+                                            in.launch == 1 ? "From where you stand. On foot only" : "Back to where you launched it", "drone"});
             for (int i = 0; i < kPages; i++) shown.push_back({Kind::PAGE, kPageNames[i], values[i], kPageTips[i], kPageIcons[i]});
-            look.hints = {{'a', "Open"}, {'b', "Close"}};
+            look.hints = {{'a', in.launch && !row_[kHome] ? "Go" : "Open"}, {'b', "Close"}};
         } else {
             look.title = kPageNames[page_];
             for (const Row& r : list(c)) shown.push_back(shownAs(r, c, in));
@@ -105,7 +112,7 @@ public:
     static constexpr int kPages = 2, kControls = 1, kHome = kPages;  // (the first page, which leads to the others)
 
 private:
-    enum Kind { NUMBER, SWITCH, AXIS, KEY, PAD };
+    enum Kind { NUMBER, SWITCH, AXIS, KEY, PAD, RADIO };
     struct Row {
         const char* name;
         std::string value;
@@ -119,6 +126,7 @@ private:
         int which = 0;          // the axis
         int* key = nullptr;
         uint32_t* pad = nullptr;
+        settings::Switch* button = nullptr;
     };
     enum class Wait { NONE, LET_GO, READY };
     static constexpr const char* kPageNames[kPages] = {"Camera", "Controls"};
@@ -129,9 +137,11 @@ private:
     void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
     void home(Move m) {
         int& row = row_[kHome];
-        if (m == UP) row = (row + kPages - 1) % kPages;
-        else if (m == DOWN) row = (row + 1) % kPages;
-        else if (m == OK || m == RIGHT) turnTo(row);
+        const int n = kPages + extra_;
+        if (m == UP) row = (row + n - 1) % n;
+        else if (m == DOWN) row = (row + 1) % n;
+        else if (extra_ && row == 0) { if (m == OK) launched_ = true, close(); else if (m == BACK) close(); }
+        else if (m == OK || m == RIGHT) turnTo(row - extra_);
         else if (m == BACK) close();
     }
 
@@ -186,6 +196,13 @@ private:
                 r.which = i;
                 v.push_back(r);
             }
+            const auto button = [&](const char* name, const char* about, settings::Switch& at) {
+                Row r{name, settings::switchText(at), about, RADIO, false};
+                r.button = &at;
+                v.push_back(r);
+            };
+            button("Circle, radio", "In a race: Circle. Else: launch or stop", c.circle);
+            button("Square, radio", "In a race: Square. Own flight: the view", c.square);
             pad("Menu, pad", "Two buttons or more, held for half a second", c.padMenu, usual.padMenu);
             pad("Radio on/off, pad", "Switches between the radio and the game's own", c.padToggle, usual.padToggle);
             key("Menu, keyboard", "Opens and closes this menu", c.menuKey, usual.menuKey);
@@ -221,6 +238,10 @@ private:
                 if (m == RESET) setPad(r, uint32_t(r.normal), c);
                 else if (m == OK) wait_ = Wait::LET_GO;
                 break;
+            case RADIO:
+                if (m == RESET) *r.button = {};
+                else if (m == OK) wait_ = Wait::LET_GO;
+                break;
         }
         waited_ = 0, buttons_ = 0;
     }
@@ -239,12 +260,24 @@ private:
     void bindFrom(const Input& in, Config& c) {
         const std::vector<Row> rows = list(c);
         const Row& r = rows[size_t(row_[page_])];
-        const bool stick = r.kind == AXIS;
+        const bool stick = r.kind == AXIS || r.kind == RADIO;
         if ((waited_ += in.time) > 6 || (stick && !in.radio)) return void(wait_ = Wait::NONE);
         if (wait_ == Wait::LET_GO) {  // the press that began this is let go first
             if (in.pad || waited_ < 0.2f) return;
             wait_ = Wait::READY;
-            for (int i = 0; i < settings::kChannels; i++) rest_[i] = in.channels[i];
+            for (int i = 0; i < settings::kInputs; i++) rest_[i] = in.channels[i];
+            return;
+        }
+        if (r.kind == RADIO) {  // the first that goes to one of its ends; the sticks' own channels don't count
+            for (int i = 0; i < settings::kInputs; i++) {
+                const float now = in.channels[i];
+                if (i == c.at[0] || i == c.at[1] || i == c.at[2] || i == c.at[3] || std::fabs(now) < 0.6f || std::fabs(now - rest_[i]) < 0.6f) continue;
+                const settings::Switch to{i, now < 0};
+                settings::Switch& other = r.button == &c.circle ? c.square : c.circle;
+                if (other == to) other = *r.button;
+                *r.button = to;
+                return void(wait_ = Wait::NONE);
+            }
             return;
         }
         if (r.kind == KEY) {
@@ -273,6 +306,7 @@ private:
     std::string ask(const Row& r) const {
         static const char* const ways[4] = {"Push roll to the right", "Push pitch forward", "Push the throttle up from the bottom", "Push yaw to the right"};
         if (r.kind == AXIS) return ways[r.which];
+        if (r.kind == RADIO) return "Press the button or flip the switch";
         return r.kind == KEY ? "Press the new key" : "Press the new buttons together, then let go";
     }
 
@@ -297,7 +331,9 @@ private:
     int fast_ = 0;
     Wait wait_ = Wait::NONE;
     uint32_t buttons_ = 0;
-    float rest_[settings::kChannels] = {};
+    float rest_[settings::kInputs] = {};
+    int extra_ = 0;  // the first page has the Launch row
+    bool launched_ = false;
 };
 
 }  // namespace menu

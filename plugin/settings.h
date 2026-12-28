@@ -12,11 +12,20 @@
 namespace settings {
 
 constexpr int kChannels = 8;
+constexpr int kInputs = 32;  // CH1 to CH8, and CH9 to CH32, which a radio sends as 24 buttons
+
+struct Switch {              // one of the radio's buttons or switches
+    int at = -1;             // its channel, from 0; -1: none
+    bool low = false;        // on at the channel's lower end
+    bool operator==(const Switch& o) const { return at == o.at && low == o.low; }
+    bool on(const float* inputs) const { return at >= 0 && (low ? -inputs[at] : inputs[at]) > 0.5f; }
+};
 
 struct Config {
     pilot::Settings fly;
     int at[4] = {0, 1, 2, 3};  // the channels of roll, pitch, throttle and yaw, from 0
     bool back[4] = {};         // those that go the wrong way
+    Switch circle, square;     // the radio's own Circle and Square
     int key = 0x76, menuKey = 0x78;             // F7: the radio or the game's own controls; F9: the menu
     uint32_t padMenu = 0x0200 | 0x0008;         // R1 and D-pad right (XINPUT_GAMEPAD_*)
     uint32_t padToggle = 0;
@@ -94,6 +103,18 @@ inline void bind(Config& c, int axis, int to) {
     c.at[axis] = to;
 }
 
+inline std::string switchText(const Switch& s) {
+    return s.at < 0 ? "none" : "CH" + std::to_string(s.at + 1) + (s.low ? " low" : "");
+}
+inline bool switchFrom(const char* t, Switch& to) {  // "CH6", "CH6 low", "none"
+    if (same(t, strlen(t), "none") || !*t) return to = {}, true;
+    int n = 0, used = 0;
+    if (sscanf(t, "%*[Cc]%*[Hh]%d%n", &n, &used) != 1 || n < 1 || n > kInputs) return false;
+    for (t += used; *t == ' ';) t++;
+    if (*t && !same(t, strlen(t), "low")) return false;
+    return to = {n - 1, *t != 0}, true;
+}
+
 // ---- the ini -------------------------------------------------------------------------------------------------------------
 
 inline std::string number(float v) {  // as short as it goes
@@ -112,6 +133,7 @@ void lines(const Config& c, F each) {
     std::string back;
     for (int i = 0; i < 4; i++) if (c.back[i]) back += letters()[i];
     each("radio", "channels", channelsText(c.at)), each("radio", "reverse", back);
+    each("radio", "circle", switchText(c.circle)), each("radio", "square", switchText(c.square));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
     each("camera", "fov", number(c.fly.lens)), each("camera", "hide_drone", std::string(c.fly.hide ? "1" : "0"));
     each("camera", "cross", std::string(c.fly.cross ? "1" : "0"));

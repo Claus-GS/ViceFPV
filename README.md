@@ -1,6 +1,6 @@
 # ViceDrone
 
-Fly GTA VI's own drone races with an FPV radio, in acro. Made for a RadioMaster Pocket; any EdgeTX or OpenTX radio in USB
+Fly GTA VI's own drone races with an FPV radio, in acro, or launch the same drone anywhere in free roam. Made for a RadioMaster Pocket; any EdgeTX or OpenTX radio in USB
 joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://github.com/0x000NULL/vicehook) 0.24.0 or newer.
 
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
@@ -8,7 +8,7 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.12.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.13.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -20,10 +20,27 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 | Radio | |
 |---|---|
 | CH1, CH2, CH3, CH4 | Roll, pitch, throttle, yaw (AETR) |
-| R1 + D-pad right on the pad, held half a second, or F9 | The menu. Only while you are in the race's drone, which waits meanwhile |
-| F7 on the keyboard | The radio, or the game's own controls. Only while you are in the race's drone |
+| R1 + D-pad right on the pad, held half a second, or F9 | The menu. The drone waits meanwhile. F9 only works in the drone |
+| F7 on the keyboard | The radio, or the game's own controls. Only while you are in the drone |
+| Circle and Square on the radio | Nothing until you bind them: see below |
 
 Your pad's buttons still work, for restarting or leaving a race. Without a radio the races are as they always were.
+
+## Outside the races
+
+On foot, open the menu and pick **Launch drone**. You fly from where you stand, and **Stop drone** puts you back there. Your character isn't
+seen and can't be hurt meanwhile, and the drone is taken away again.
+
+On the Controls page, **Circle, radio** and **Square, radio** each take a button or switch of the radio (Cross, then press or flip it):
+
+| | In a race | Out of a race |
+|---|---|---|
+| Circle | The game's Circle | Launches the drone, and stops it |
+| Square | The game's Square | In the drone: FPV or the game's view. Otherwise nothing |
+
+For the race buttons, Tequila's `bindings.ini` should have `B = 0x7C` and `X = 0x7D`: keys F13 and F14, which ViceDrone presses while the
+game's window is in front. Without those lines it sets the game's controls itself, which may not reach every screen. The buttons are also
+the game's for eight seconds after a race, and while one of its own cameras shows, for the results.
 
 ## The flight
 
@@ -35,7 +52,7 @@ and drag. It is the flight of 0.2.0, and no setting changes it.
 The menu looks and works like ViceUnleashed's. It has two pages, and what you change counts at once:
 
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
-- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), and the buttons
+- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle and Square, and the buttons
   and keys for the menu and for switching the radio off and on.
 
 D-pad or arrow keys move and change, Cross or Enter opens and chooses, Circle or Esc goes back and closes, Square or Delete puts a
@@ -46,14 +63,15 @@ It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it 
 
 ## What it costs, and other mods
 
-- **Outside the race's drone:** two natives, twice a second. No thread, no drawing.
+- **Outside the drone:** two natives, twice a second, and a look at the pad and the radio thirty times a second. No drawing. A short-lived
+  thread looks for the radio, every five seconds and only when Circle is bound to it or the menu is open.
 - **In flight:** about ten natives a frame and a few microseconds of sums. The menu is only drawn while it is open. After each race
   `ViceHook.log` says how smooth it ran and what this mod took.
 - The game doesn't let mods into every frame. So the view is turned on in every frame it draws, through one call of the game's camera that
   ViceDrone leads through itself from the first drone race on. Other mods' hooks there (ViceUnleashed's) go on working. Nothing else is hooked.
 - **ViceUnleashed:** it takes the race's drone (`dzy200`) for a helicopter, so its air camera is on in the races. That camera only
   moves the game's own view, and ViceDrone shows one of its own, so it stands aside. With F7 or `fpv=0` it is back. Its menu stays on R1 + D-pad up.
-- **ViceShift** has its menu on R1 + D-pad right as well. In a drone race both could open: with both installed, pick other buttons here.
+- **ViceShift** has its menu on R1 + D-pad right as well. Both would open: with both installed, pick other buttons here.
 - **Other FPV mods** (Grand Theft Drone VI, LeonidaFPV, Vice City FPV) take the same drone. Use one at a time.
 
 ## If something's off

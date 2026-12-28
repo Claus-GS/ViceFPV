@@ -28,7 +28,7 @@ if command -v wine > /dev/null; then
   cp build/ViceDrone.asi $D/
   for order in alone other-first other-last; do  # another mod's hook on the same call of the game's camera: none, before ours, after ours
     echo "-- $order"
-    (cd $D && env -i PATH="$PATH" HOME="$HOME" WINEPREFIX="${WINEPREFIX:-$HOME/.wine}" WINEDEBUG=-all WINEDLLOVERRIDES="hid,setupapi=n;mscoree,mshtml=" timeout 100 wine whole_test.exe $order)
+    (cd $D && env -i PATH="$PATH" HOME="$HOME" WINEPREFIX="${WINEPREFIX:-$HOME/.wine}" WINEDEBUG=-all WINEDLLOVERRIDES="hid,setupapi=n;mscoree,mshtml=" timeout 200 wine whole_test.exe $order)
   done
 fi
 echo "== zip"

@@ -14,6 +14,7 @@ static State* S;
 static void (*g_tick)();
 static HANDLE g_pipe = INVALID_HANDLE_VALUE;
 static bool g_there;
+static uint32_t g_buttons;
 static uint16_t g_ch[8] = {1024, 1024, 0, 1024, 0, 0, 0, 0};
 
 static void (*g_key)(int, bool);
@@ -78,7 +79,7 @@ static void frames(int n) {
     for (int i = 0; i < n; i++) {
         if (g_there) {
             uint8_t r[20] = {};
-            memcpy(r + 4, g_ch, 16);
+            memcpy(r + 1, &g_buttons, 3), memcpy(r + 4, g_ch, 16);
             DWORD w;
             WriteFile(g_pipe, r, 20, &w, nullptr);
         }
@@ -126,15 +127,22 @@ int main(int argc, char** argv) {
     for (const wchar_t* section : {L"rates", L"drone", L"direct", L"tune"}) for (const wchar_t* key : {L"roll", L"power", L"weight", L"flight", L"turn"})
         CHECK(ini(section, key) == "?", "the lines of rates and drones are gone");
     CHECK(ini(L"radio", L"arm_channel") == "?", "and the arm switch's");
-    CHECK(S->textures == 5 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
-    S->natives = 0, g_tick();
-    CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");
-    S->seat = 100, g_tick(), S->natives = 0, g_tick();
-    CHECK(S->natives == 2 && S->waited == 500, "in a car the same");
+    CHECK(S->textures == 7 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
+    const auto second = [] {  // the natives called in about a second of the game's sleep and wake
+        S->natives = 0;
+        const ULONGLONG end = GetTickCount64() + 1000;
+        while (GetTickCount64() < end) g_tick(), Sleep(S->waited);
+        return S->natives;
+    };
+    int n = second();
+    printf("  natives in a second on foot: %d\n", n);
+    CHECK(n >= 2 && n <= 6 && S->waited == 30, "on foot: two natives, twice a second, and it sleeps in between");
+    S->seat = 100, second(), n = second();
+    CHECK(n >= 2 && n <= 6 && S->waited == 30, "in a car the same");
     CHECK(!S->moves && !S->holds && !S->cam, "and nothing else");
 
     CHECK(!memcmp(call, S->game + kCall, 8), "and the game's code is as it was");
-    S->seat = 200, frames(3);
+    S->seat = 200, Sleep(520), frames(3);
     CHECK(memcmp(call, S->game + kCall, 8) != 0, "in the drone: every drawn frame comes by");
     CHECK(!S->cam && !S->moves && !S->holds, "the drone still under the map: left alone");
     if (last) otherMod();
@@ -142,7 +150,7 @@ int main(int argc, char** argv) {
     CHECK(strstr(S->text, "no radio") && !S->moves && !S->holds, "no radio: it says so, and the pad flies as ever");
 
     openPipe(), g_there = true;
-    Sleep(3100);  // (it looks for a radio every three seconds)
+    Sleep(3100), frames(1), Sleep(100);  // (it looks for a radio every three seconds, on a thread of its own)
     frames(5);
     CHECK(S->attached == 1 && S->hidden, "the camera is fixed to the drone, and its body isn't drawn");
     CHECK(S->cam && S->held == 0xF0000 && strstr(S->text, "throttle up") && !S->moves, "the radio is found: ready");
@@ -229,24 +237,76 @@ int main(int argc, char** argv) {
 
     CloseHandle(g_pipe), g_there = false, S->moves = 0, frames(5);
     CHECK(!S->cam && !S->moves, "the radio unplugged: the game's again, no hang");
-    openPipe(), g_there = true, Sleep(3100), g_ch[2] = 0, frames(5), g_ch[2] = 1300, frames(20);
+    openPipe(), g_there = true, Sleep(3100), frames(1), Sleep(100), g_ch[2] = 0, frames(5), g_ch[2] = 1300, frames(20);
     CHECK(S->cam && S->moves > 10, "plugged in again: it flies on");
 
     S->seat = 0, Sleep(300), S->moves = 0, frames(1);
     CHECK(!S->cam && !S->moves && S->destroyed == 3 && !S->hidden, "out of the drone: the camera is gone");
     { draw(); const Drawn d = draw(); CHECK(off(d.in, d.out) == 0, "and the picture is the game's"); }
-    S->natives = S->holds = 0, frames(1);
-    CHECK(S->natives == 2 && !S->holds && S->waited == 500, "and it sleeps again");
+    S->holds = 0, n = second();
+    CHECK(n >= 2 && n <= 6 && !S->holds && S->waited == 30, "and it sleeps again");
     CloseHandle(g_pipe), openPipe();
     Sleep(20);
     S->rects = 0, frames(1);
     CHECK(!S->rects, "no cross out of the drone");
     WritePrivateProfileStringW(L"camera", L"cross", L"0", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"radio", L"channels", L"TAER", L".\\ViceDrone.ini");
-    S->seat = 200, frames(1), memset(g_ch, 0, 16), g_ch[1] = g_ch[2] = g_ch[3] = 1024, frames(5), g_ch[0] = 1300, S->moves = 0, frames(20);
+    S->seat = 200, Sleep(520), frames(1), Sleep(100), frames(2), memset(g_ch, 0, 16), g_ch[1] = g_ch[2] = g_ch[3] = 1024, frames(5), g_ch[0] = 1300, S->moves = 0, frames(20);
     CHECK(S->moves > 10, "another channel order, read without a restart");
     S->rects = 0, frames(5);
     CHECK(!S->rects && S->cam, "cross=0: no cross");
+    // a drone of the player's own, from the menu and from the radio
+    S->seat = 0, Sleep(300), frames(1), Sleep(8100);  // (for eight seconds after a race the buttons are still the game's)
+    memset(g_ch, 0, 16), g_ch[1] = g_ch[2] = g_ch[3] = 1024, frames(5);
+    const auto bind = [](int downs, uint32_t b) {  // the menu is open on the first page: Controls, that row, the button
+        const auto push = [](uint16_t pad) { S->pad = pad, frames(2), S->pad = 0, frames(2); };
+        push(0x0001), push(0x1000);
+        for (int i = 0; i < downs; i++) push(0x0002);
+        push(0x1000);
+        for (int i = 0; i < 60; i++) frames(1), Sleep(10);  // (out of the drone the menu goes by the clock)
+        g_buttons = b, frames(5), g_buttons = 0, frames(5);
+        push(0x2000), push(0x2000), frames(3);
+    };
+    const auto settle = [](int n) { for (int i = 0; i < n; i++) frames(1), Sleep(S->waited ? 20 : 2); };
+    const auto menuHeld = [&] { S->pad = 0x0208; for (int i = 0; i < 200 && !S->owner; i++) frames(1), Sleep(5); S->pad = 0, frames(3); };
+    S->owner = 0, type(VK_F9), CHECK(!S->owner, "F9 is the runner's out of the drone");
+    menuHeld(), CHECK(S->owner, "R1 and D-pad right held: the menu, on foot too");
+    bind(4, 1), menuHeld(), bind(5, 2);
+    CHECK(ini(L"radio", L"circle") == "CH9" && ini(L"radio", L"square") == "CH10", "two of the radio's buttons bound");
+    CHECK(!S->spawns && !S->owner, "which launches nothing");
+    const auto press = [&](uint32_t b) { g_buttons = b, settle(4), g_buttons = 0, settle(8); };
+    press(2), CHECK(!S->spawns && !S->cam && !S->controls, "Square on foot: nothing");
+    S->seat = 100, Sleep(510), press(1), CHECK(!S->spawns && S->seat == 100, "Circle in a car: no launch");
+    S->seat = 0, Sleep(510), settle(2), press(1);
+    CHECK(S->spawns == 1 && S->seat == 201 && S->unseen && S->safe && S->cam, "Circle on foot: in a drone, unseen and unhurt");
+    g_ch[0] = 1500, S->moves = 0, settle(40), CHECK(S->moves > 10 && S->at[2] > 30, "and it flies");
+    press(2), CHECK(!S->cam && S->seat == 201, "Square: the drone from outside");
+    press(2), CHECK(S->cam, "and back");
+    const float away = S->at[2];
+    press(1), Sleep(600), settle(5);
+    CHECK(away > 30.5f && !S->seat && S->deletes == 1 && !S->drone && !S->cam, "Circle: stopped, the drone gone");
+    CHECK(std::fabs(S->me[2] - 30) < 0.01f && std::fabs(S->me[0] - 10) < 0.01f && !S->unseen && !S->safe && !S->frozen, "the player where they stood, as they were");
+    g_ch[0] = 0, menuHeld(), hold(0x1000, 2), settle(10);
+    CHECK(S->spawns == 2 && S->seat == 201, "Launch drone in the menu");
+    menuHeld(), hold(0x1000, 2), Sleep(600), settle(5);
+    CHECK(!S->seat && S->deletes == 2 && !S->unseen && !S->safe, "and Stop drone");
+    S->takes = false, press(1), Sleep(600), settle(80), S->takes = true;
+    CHECK(S->spawns == 3 && S->deletes == 3 && !S->seat && !S->unseen && !S->frozen, "a drone nobody gets into is taken away again");
+    S->dead = true, press(1), CHECK(S->spawns == 3, "none for the dead"), S->dead = false;
+    // in a race: the game's own two
+    const HWND window = CreateWindowW(L"STATIC", L"game", WS_POPUP | WS_VISIBLE, 0, 0, 640, 360, nullptr, nullptr, nullptr, nullptr);
+    SetForegroundWindow(window);
+    const auto isDown = [](int vk) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); return (GetAsyncKeyState(vk) & 0x8000) != 0; };
+    const bool front = GetForegroundWindow() == window;  // (a Wine without a display gives none, unless its driver is "null")
+    printf("  window in front: %d%s\n", front, front ? "" : ": the keys aren't tested");
+    S->seat = 200, S->at[2] = 30, Sleep(510), settle(5);
+    g_buttons = 1, frames(8);
+    CHECK(!front || (isDown(VK_F13) && !isDown(VK_F14) && S->controls > 0), "Circle in a race: the game's, held while it is");
+    g_buttons = 2, frames(8);
+    CHECK(!front || (!isDown(VK_F13) && isDown(VK_F14) && S->seat == 200 && S->cam), "and Square, which leaves the view alone");
+    ShowWindow(window, SW_HIDE), DestroyWindow(window), frames(2);
+    CHECK(!isDown(VK_F14), "another window in front: let go");
+    g_buttons = 0, frames(8), S->controls = 0, frames(3), CHECK(!S->controls && S->spawns == 3, "and nothing more");
     unload();
     CHECK(!S->cam, "a reload in flight leaves nothing behind");
     CHECK(last || !memcmp(call, S->game + kCall, 8), "and the game's code is as it was");

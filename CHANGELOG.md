@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0
+
+- **Launch drone:** the menu now opens in free roam too (R1 and D-pad right held), and its first row launches the race's drone from where you stand. **Stop drone** puts you back there. On foot only.
+- **Circle and Square on the radio:** bind a button or switch of the radio to each on the Controls page. In a race they are the game's own. In free roam Circle launches and stops the drone, and Square switches between FPV and the game's view while you fly it. Square does nothing out of the drone.
+- For the race buttons Tequila's `bindings.ini` needs `B = 0x7C` and `X = 0x7D`. Without them ViceDrone sets the game's controls itself, which may not reach every screen.
+- Looking for the radio no longer holds up a frame.
+
 ## 0.12.0
 
 - The view turns on every frame the game draws, also in those it lets no mod into. Up to now it stood still in them and then caught up,

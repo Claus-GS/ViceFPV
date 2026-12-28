@@ -1,6 +1,6 @@
 // The radio: an EdgeTX or OpenTX one in USB joystick mode, read straight from Windows' HID driver. No thread, no window,
 // no DirectInput or XInput: a read is left waiting, and each frame takes what has come in. It is opened for shared use,
-// so the game and other programs see the radio as before. Script thread only.
+// so the game and other programs see the radio as before. One thread at a time.
 #pragma once
 #include <windows.h>
 
@@ -16,6 +16,7 @@ extern "C" {  // (MinGW's header doesn't say so itself)
 class RadioPort {
 public:
     static constexpr int kChannels = 8;  // CH1 to CH8: X, Y, Z, Rx, Ry, Rz, slider, dial
+    static constexpr int kInputs = 32;   // and CH9 to CH32 as buttons 1 to 24: -1 or 1
 
     bool open(uint32_t vendor, uint32_t product) {
         close();
@@ -82,6 +83,7 @@ public:
     bool isOpen() const { return port_ != INVALID_HANDLE_VALUE; }
     bool heard() const { return heard_; }                  // a report has come in
     float channel(int i) const { return channels_[i]; }    // -1 to 1; I from 0
+    const float* inputs() const { return channels_; }      // all kInputs of them
 
     // Takes in what the radio has sent since the last call. False: it is gone.
     bool poll() {
@@ -108,7 +110,7 @@ public:
 
 private:
     static constexpr int kQueue = 2;  // the fewest reports Windows keeps: the newest ones, so nothing old is flown by
-    static constexpr USAGE kDesktop = 1, kFirst = 0x30;
+    static constexpr USAGE kDesktop = 1, kFirst = 0x30, kButtonPage = 9;
 
     void take(const wchar_t* path) {
         port_ = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
@@ -150,6 +152,11 @@ private:
             channels_[i] = v < -1 ? -1 : v > 1 ? 1 : v;
             heard_ = true;
         }
+        USAGE down[64];
+        ULONG n = 64;
+        if (HidP_GetUsages(HidP_Input, kButtonPage, 0, down, &n, shape_, report_, length) != HIDP_STATUS_SUCCESS) return;
+        for (int i = kChannels; i < kInputs; i++) channels_[i] = -1;
+        for (ULONG i = 0; i < n; i++) if (down[i] >= 1 && down[i] <= kInputs - kChannels) channels_[kChannels + down[i] - 1] = 1;
     }
 
     HANDLE port_ = INVALID_HANDLE_VALUE;
@@ -159,6 +166,6 @@ private:
     USHORT size_ = 0;
     DWORD refused_ = 0;
     LONG least_[kChannels] = {}, most_[kChannels] = {};
-    float channels_[kChannels] = {};
+    float channels_[kInputs] = {};
     char report_[256];
 };

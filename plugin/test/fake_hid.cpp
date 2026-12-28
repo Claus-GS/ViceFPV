@@ -41,4 +41,10 @@ API NTSTATUS WINAPI TestValue(HIDP_REPORT_TYPE, USAGE, USHORT, USAGE u, ULONG* v
     memcpy(&raw, r + 4 + 2 * (u - 0x30), 2);
     return *v = raw, HIDP_STATUS_SUCCESS;
 }
+API NTSTATUS WINAPI TestUsages(HIDP_REPORT_TYPE, USAGE page, USHORT, USAGE* to, ULONG* n, PHIDP_PREPARSED_DATA, char* r, ULONG size) {
+    if (size != 20 || page != 9) return HIDP_STATUS_USAGE_NOT_FOUND;
+    *n = 0;
+    for (int i = 0; i < 24; i++) if (r[1 + i / 8] >> (i % 8) & 1) to[(*n)++] = USAGE(i + 1);
+    return HIDP_STATUS_SUCCESS;
+}
 #endif

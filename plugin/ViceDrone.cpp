@@ -1,12 +1,14 @@
 // ViceDrone.asi: the game's own drone races, flown like an FPV drone with a radio. For GTA VI under ViceHook.
 //
-// Out of the race's drone it does nothing but ask, twice a second, what the player sits in. In it, it opens the radio
-// (radio.h), and each frame gives the drone its speed and attitude and turns one script camera (pilot.h, quad.h). The
-// menu (menu.h) opens there only.
+// Out of the race's drone it only looks, thirty times a second, whether the pad's or the radio's button for the menu or for
+// a drone of the player's own is pressed, and twice a second what the player sits in. In it, it opens the radio
+// (radio.h), and each frame gives the drone its speed and attitude and turns one script camera (pilot.h, quad.h).
+// The menu (menu.h) opens anywhere.
 // Between those frames, on every other frame the game draws, it turns the picture on (between.h). For that the game's
 // one call that hands on the finished camera frame is led through eachframe.h, from the first drone race on.
 #include <windows.h>
 
+#include <atomic>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -168,7 +170,7 @@ struct Game {
 // ---- ViceDrone.ini, beside the .asi. Read each time the player sits down in the drone --------------------------------
 
 const char kDefaults[] =
-    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9, in a drone race) changes\r\n"
+    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9 in the drone) changes\r\n"
     "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
@@ -177,6 +179,10 @@ const char kDefaults[] =
     "channels=AETR\r\n"
     "; Channels that go the wrong way, as letters. Example: reverse=E\r\n"
     "reverse=\r\n"
+    "; The radio's own Circle and Square: a button's or switch's channel, like CH6, or CH6 low when it is on at the lower end.\r\n"
+    "; In a race they are the game's. Else Circle launches and stops a drone, and Square changes the view in it.\r\n"
+    "circle=none\r\n"
+    "square=none\r\n"
     "; The radio's USB id. This one is every EdgeTX and OpenTX radio in USB joystick mode.\r\n"
     "usb=1209:4F54\r\n"
     "\r\n"
@@ -191,7 +197,7 @@ const char kDefaults[] =
     "cross=1\r\n"
     "\r\n"
     "[keys]\r\n"
-    "; toggle switches between the radio and the game's own controls. Both only do something in the race's drone.\r\n"
+    "; toggle switches between the radio and the game's own controls. Both only do something in the drone.\r\n"
     "; Windows key codes: 0x76 is F7, 0x78 is F9.\r\n"
     "toggle=0x76\r\n"
     "menu=0x78\r\n"
@@ -244,6 +250,10 @@ Config readIni() {
     text(L"radio", L"reverse", L"", t, sizeof(t));
     for (const char* p = t; *p; p++)
         for (int i = 0; i < 4; i++) if ((*p & ~0x20) == settings::letters()[i]) c.back[i] = true;
+    text(L"radio", L"circle", L"none", t, sizeof(t));
+    if (!settings::switchFrom(t, c.circle)) log("circle: \"%s\" should be a channel, like CH6 or CH6 low, or none", t);
+    text(L"radio", L"square", L"none", t, sizeof(t));
+    if (!settings::switchFrom(t, c.square)) log("square: \"%s\" should be a channel, like CH6 or CH6 low, or none", t);
     text(L"radio", L"usb", L"1209:4F54", t, sizeof(t));
     if (sscanf(t, "%x:%x", &c.vendor, &c.product) != 2) c.vendor = 0x1209, c.product = 0x4F54;
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
@@ -280,10 +290,10 @@ void upgrade() {
 // ---- the menu's pictures and letters ---------------------------------------------------------------------------------
 
 // ViceHook wants files. They are in the .asi, and are put into the folder ViceDrone beside the ini.
-constexpr const char* kFiles[] = {"banner.png", "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png",
+constexpr const char* kFiles[] = {"banner.png", "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png", "icon-drone.png", "icon-drone-on.png",
                                   "BarlowSemiCondensed-SemiBold.ttf", "BarlowSemiCondensed-Medium.ttf", "Yellowtail-Regular.ttf",
                                   "Barlow-OFL.txt", "Yellowtail-LICENSE.txt"};  // (numbered from 101 in ViceDrone.rc, in this order)
-constexpr int kPictures = 5;
+constexpr int kPictures = 7;
 int g_picture[kPictures];
 int g_font[panel::kFonts];
 
@@ -356,7 +366,7 @@ Config g_config, g_saved;  // the settings, and as the ini has them
 uint64_t g_iniTime;
 menu::Menu g_menu;
 Ent g_other;           // what the player sits in when it isn't the race's drone
-ULONGLONG g_lookAt;    // when to look at the seat, or for the radio, again
+ULONGLONG g_lookAt;    // when to look at the seat again, in the drone
 ULONGLONG g_radioAt;
 int g_toldTurned, g_toldLeft;  // eachframe's counts when this race began
 int g_frame;                  // the game's count at the last look, in the drone
@@ -374,6 +384,7 @@ float g_menuHeld, g_toggleHeld;
 int g_owner;                  // the menu's place in ViceHook's list of who has the buttons
 
 void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL up) {
+    if (key == VK_F13 || key == VK_F14) return;  // (our own: GameButton)
     if (key < 8 || (key >= VK_GAMEPAD_A && key <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT)) return;  // (the pad: getPadState)
     if (!up) g_pressed = g_heldKey = int(key);
     else if (int(key) == g_heldKey) g_heldKey = 0;
@@ -434,7 +445,9 @@ struct Canvas {
     float shape_of_window() const { return g_shape; }
 };
 
+void lookAtWindow();
 void openMenu() {
+    lookAtWindow();
     g_menu.open(), g_padFree = false, g_onKeys = !g_padWas;
     if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceDrone's menu", kKeyboard | kPadNav);
 }
@@ -447,8 +460,12 @@ void giveInputBack() {
     g_owner = 0;
 }
 
-// The keys, the menu and its buttons, for one frame.
-void controls(float time) {
+bool radioThere(), radioSilent();  // (below)
+int launchRow();
+
+// The keys, the menu and its buttons, for one frame. FLYING: in the race's drone. Out of it the keyboard's keys do nothing
+// here (F9 is the runner's own overlay as well), and the D-pad is only kept from the game while the menu's pair is held.
+void controls(float time, bool flying) {
     PadState p{};
     if (pPad) pPad(&p);
     const WORD pad = p.buttons, fresh = pad & ~g_padWas;
@@ -457,9 +474,9 @@ void controls(float time) {
     if (!g_menu.isOpen()) {
         // The game and other mods get the buttons back once those that closed the menu are let go.
         if (g_owner && !pad && !g_heldKey) giveInputBack();
-        if ((key && key == g_config.key) || combo(g_config.padToggle, pad, g_toggleHeld, time))
+        if (flying && ((key && key == g_config.key) || combo(g_config.padToggle, pad, g_toggleHeld, time)))
             g_wanted = !g_wanted, log(g_wanted ? "the radio flies" : "the game's own controls");
-        if ((key && key == g_config.menuKey) || combo(g_config.padMenu, pad, g_menuHeld, time)) return openMenu();
+        if ((flying && key && key == g_config.menuKey) || combo(g_config.padMenu, pad, g_menuHeld, time)) return openMenu();
         // The menu's D-pad button isn't the game's while the other one is held.
         const uint32_t nav = g_config.padMenu & kPadNavButtons, rest = g_config.padMenu & ~kPadNavButtons;
         if (nav && rest && (pad & rest) == rest && (g_pilot.flying() || (pad & nav))) pBlock(kPadNav);
@@ -479,9 +496,9 @@ void controls(float time) {
         if (in.held == menu::NOTHING) in.held = moveOfPad(pad & kPadArrows);
     }
     if (in.held < menu::UP || in.held > menu::RIGHT) in.held = menu::NOTHING;
-    in.radio = g_radio.isOpen() && g_radio.heard();
-    for (int i = 0; i < settings::kChannels; i++) in.channels[i] = g_radio.channel(i);
-    in.missing = g_radio.isOpen() ? "The radio is there but sends nothing" : g_why == RadioPort::Why::STORAGE ? "It looks set to USB Storage" :
+    in.radio = radioThere(), in.launch = launchRow();
+    if (in.radio) memcpy(in.channels, g_radio.inputs(), sizeof(in.channels));
+    in.missing = radioSilent() ? "The radio is there but sends nothing" : g_why == RadioPort::Why::STORAGE ? "It looks set to USB Storage" :
                  g_why == RadioPort::Why::SERIAL ? "It may be set to USB Serial" : g_why == RadioPort::Why::REFUSED ? "Windows won't open the radio" :
                  "No radio on USB";
     if (key && key == g_config.menuKey && !g_menu.binding()) g_menu.close();
@@ -557,64 +574,296 @@ void hint(pilot::Hint h) {
     pDrawText(t, 0.5f, 0.86f, 0.024f, 0xFFFFFFFFu, 1);
 }
 
-pilot::Radio readRadio(ULONGLONG now) {
-    if (!g_radio.isOpen() && now >= g_radioAt) {
-        g_radioAt = now + (g_menu.isOpen() ? 1000 : 3000);
-        if (g_radio.open(g_config.vendor, g_config.product)) log("the radio is connected");
-        else if (!g_radioSaid || g_menu.isOpen()) {  // (the look at all of USB isn't for a frame in flight)
-            const auto why = g_radio.why(g_config.vendor, g_config.product);
-            if (!g_radioSaid || why != g_why)
+// ---- looking for the radio -------------------------------------------------------------------------------------------
+
+// Going through Windows' devices takes milliseconds, so a thread of its own does it. While it runs g_radio is its.
+struct Search {
+    HANDLE thread = nullptr;
+    std::atomic<bool> busy{false};
+    RadioPort::Why why = RadioPort::Why::NOT_THERE;
+    DWORD error = 0;
+    bool news = false;  // a search has ended that nobody has looked at yet
+    static DWORD WINAPI run(void* self) {
+        auto& s = *static_cast<Search*>(self);
+        if (!g_radio.open(g_config.vendor, g_config.product))
+            s.why = g_radio.why(g_config.vendor, g_config.product), s.error = g_radio.error();
+        s.busy.store(false, std::memory_order_release);
+        return 0;
+    }
+    void begin() {
+        if (thread) WaitForSingleObject(thread, INFINITE), CloseHandle(thread);  // (it has ended, but for its last step)
+        busy = news = true;
+        thread = CreateThread(nullptr, 0, run, this, 0, nullptr);
+        if (!thread) busy = news = false;
+    }
+    void end() {
+        if (thread) WaitForSingleObject(thread, INFINITE), CloseHandle(thread);
+        thread = nullptr;
+    }
+} g_search;
+bool radioThere() { return !g_search.busy.load(std::memory_order_acquire) && g_radio.isOpen() && g_radio.heard(); }
+
+bool radioSilent() { return !g_search.busy.load(std::memory_order_acquire) && g_radio.isOpen(); }
+
+// Takes in what the radio sent, or looks for it every EVERY ms. LOUD: the log says when there is none.
+void tendRadio(ULONGLONG now, DWORD every, bool loud) {
+    if (g_search.busy.load(std::memory_order_acquire)) return;
+    if (g_search.news) {
+        g_search.news = false;
+        if (g_radio.isOpen()) log("the radio is connected");
+        else {
+            if (loud && (!g_radioSaid || g_search.why != g_why))
                 log("no radio with the USB id %04X:%04X: %s (%lu)", g_config.vendor, g_config.product,
-                    why == RadioPort::Why::STORAGE ? "one seems to be in USB storage mode" : why == RadioPort::Why::SERIAL ? "one may be in USB serial mode" :
-                    why == RadioPort::Why::REFUSED ? "it is there, but Windows won't open it" : "nothing like it is plugged in", g_radio.error());
-            g_why = why, g_radioSaid = true;
+                    g_search.why == RadioPort::Why::STORAGE ? "one seems to be in USB storage mode" : g_search.why == RadioPort::Why::SERIAL ? "one may be in USB serial mode" :
+                    g_search.why == RadioPort::Why::REFUSED ? "it is there, but Windows won't open it" : "nothing like it is plugged in", g_search.error);
+            g_why = g_search.why, g_radioSaid = g_radioSaid || loud;
         }
     }
-    if (g_radio.isOpen() && !g_radio.poll()) log("the radio is gone");
-    pilot::Radio r;
-    r.there = g_radio.isOpen() && g_radio.heard();
-    if (!r.there) return r;
-    if (!g_heardSaid) {
+    if (g_radio.isOpen()) {
+        if (!g_radio.poll()) log("the radio is gone"), g_heardSaid = false, g_radioAt = now + 1000;
+    } else if (now >= g_radioAt) {
+        g_radioAt = now + every, g_search.begin();
+    }
+    if (radioThere() && !g_heardSaid) {
         g_heardSaid = true;
         log("channels 1 to 8: %.2f %.2f %.2f %.2f %.2f %.2f %.2f %.2f", g_radio.channel(0), g_radio.channel(1), g_radio.channel(2),
             g_radio.channel(3), g_radio.channel(4), g_radio.channel(5), g_radio.channel(6), g_radio.channel(7));
     }
+}
+
+pilot::Radio readRadio() {
+    pilot::Radio r;
+    r.there = radioThere();
+    if (!r.there) return r;
     const auto stick = [](int i) { return g_radio.channel(g_config.at[i]) * (g_config.back[i] ? -1.f : 1.f); };
     r.sticks = {stick(0), stick(1), stick(3), (stick(2) + 1) / 2};
     r.held = g_menu.isOpen();
     return r;
 }
 
-void leave(bool there) {
+// ---- Circle and Square on the radio ----------------------------------------------------------------------------------
+
+constexpr uint32_t control(const char* name) {  // the game's name for one of its controls, as it hashes it (joaat)
+    uint32_t h = 0;
+    for (; *name; name++) h += uint32_t(*name >= 'A' && *name <= 'Z' ? *name + 32 : *name), h += h << 10, h ^= h >> 6;
+    h += h << 3, h ^= h >> 11;
+    return h + (h << 15);
+}
+static_assert(control("INPUT_CONTEXT_B") == 0x3B24C470u, "ViceHook's docs have the same");
+
+// The game's own Circle or Square, pressed for the player. The pad is often away while the radio is in hand, so this
+// goes through the runner's keyboard: in Tequila's bindings.ini B = 0x7C and X = 0x7D make F13 and F14, keys no
+// keyboard has, its Circle and Square. Where that isn't set up the game doesn't get it, which shows in its controls
+// after a few frames. Then those are set themselves (SET_CONTROL_VALUE_NEXT_FRAME), which reaches its scripts and menus.
+struct GameButton {
+    const char* name;
+    WORD key;
+    uint32_t controls[2];
+    bool down = false, said = false, direct = false;
+    int frames = 0;
+
+    void send(bool up) const {
+        INPUT i{};
+        i.type = INPUT_KEYBOARD, i.ki.wVk = key, i.ki.wScan = static_cast<WORD>(MapVirtualKeyW(key, 0)), i.ki.dwFlags = up ? KEYEVENTF_KEYUP : 0;
+        SendInput(1, &i, sizeof(i));
+    }
+    static bool inFront() {
+        DWORD whose = 0;
+        const HWND w = GetForegroundWindow();
+        return w && GetWindowThreadProcessId(w, &whose) && whose == GetCurrentProcessId();
+    }
+    void release() {
+        if (down) send(true);
+        down = false;
+    }
+    // Once a frame. A short press lasts six frames, so that the game sees it.
+    void frame(bool wanted) {
+        if (!down) {
+            if (!wanted || !inFront()) return;
+            down = true, direct = false, frames = 0, send(false);
+            return;
+        }
+        if (!inFront() || (!wanted && frames >= 6)) return release();
+        if (++frames == 4) {
+            bool got = false;
+            for (int pad = 0; pad < 3 && !got; pad++)
+                for (const uint32_t c : controls) got = got || yes(call(0x6A8DA5B50C5DE432ull, pad, int(c)));  // IS_CONTROL_PRESSED
+            direct = !got;
+            if (!said) said = true, log("%s from the radio: %s", name, got ? "the game has it" : "not through bindings.ini, so its controls are set");
+        }
+        if (direct) for (int pad = 0; pad < 3; pad++) for (const uint32_t c : controls) call(0x045C4FA1175DA798ull, pad, int(c), 1.f);  // SET_CONTROL_VALUE_NEXT_FRAME
+    }
+};
+GameButton g_circle{"Circle", VK_F13, {control("INPUT_CONTEXT_B"), control("INPUT_GAME_MENU_CANCEL")}},
+           g_square{"Square", VK_F14, {control("INPUT_CONTEXT_X"), control("INPUT_GAME_MENU_EXTRA_OPTION")}};
+
+struct Edge {  // a switch of the radio's that has just gone on
+    bool on = true;  // (one that is on when the radio comes doesn't count)
+    bool look(const settings::Switch& s) {
+        const bool now = radioThere() && s.on(g_radio.inputs());
+        const bool fresh = now && !on;
+        on = now || !radioThere();
+        return fresh;
+    }
+} g_circleOn, g_squareOn;
+bool g_circleRace, g_squareRace;  // that press is the game's
+
+// ---- the drone out of a race -----------------------------------------------------------------------------------------
+
+struct Place { float x, y, z, w; };  // (ViceHook's Vector3)
+BOOL (*pSpawnVehicle)(uint64_t, Place, float, Ent*);
+
+char g_note[80];
+ULONGLONG g_noteUntil;
+void note(const char* t) { snprintf(g_note, sizeof(g_note), "FPV: %s", t), g_noteUntil = GetTickCount64() + 2500; }
+
+// The race's drone, made where the player stands, with the player in it as in a race: so the world loads along with it.
+// Nobody is seen on it, and nothing hurts either. Afterwards the player is put back where they stood.
+struct Own {
+    bool on = false;
+    Ent drone, me;
+    Vec home;
+    float heading = 0;
+
+    static Ent player() { const uint64_t* r = call(0x6471F11FF69D8A77ull); return {r[0], r[1]}; }
+    static bool dead(Ent e) { return yes(call(0x18AFB44582A4E077ull, e)); }                       // IS_ENTITY_DEAD
+    static void show(Ent e, bool on) { call(0x37B27ED0E86B4B03ull, e, on); }                      // SET_ENTITY_VISIBLE
+    static void safe(Ent e, bool on) { call(0x3BD903475A3C78C9ull, e, on); }                      // SET_ENTITY_INVINCIBLE
+    static void hold(Ent e, bool on) { call(0x294E68AB82610485ull, e, on); }                      // FREEZE_ENTITY_POSITION
+    static void put(Ent e, Vec at) { call(0xF9F5FD94F97BC258ull, e, at, false, false, false, false, -1.f); }  // SET_ENTITY_COORDS
+    static void remove(Ent e) { pInit(0x42E65B68B32C7387ull), pPush(reinterpret_cast<uint64_t>(&e)), pCall(); }  // DELETE_ENTITY
+
+    bool launch() {
+        me = player();
+        if (!pSpawnVehicle) return note("this ViceHook can't make a drone"), false;
+        if (!me.valid() || dead(me) || !g_game.plainView()) return note("not now"), false;
+        if (seat().valid()) return note("get out of the vehicle first"), false;
+        home = vec(call(0x6C660BB25792A0F9ull, me, true));                                         // GET_ENTITY_COORDS
+        heading = number(call(0x91D0AAF83DCF226Aull, me)[0]);                                      // GET_ENTITY_HEADING
+        const float z = vec(call(0x3CD34B701F635079ull, me, 2)).z;                                 // GET_ENTITY_ROTATION
+        drone = {};
+        if (!pSpawnVehicle(kRaceDrone, {home.x - std::sin(z), home.y + std::cos(z), home.z + 0.4f, 0}, heading, &drone) || !drone.valid())
+            return note("the game gave no drone here"), log("the game gave no drone: ViceHook's lines above say why"), false;
+        if (!(player() == me) || dead(me) || seat().valid()) return remove(drone), note("not now"), false;
+        on = true;
+        show(me, false), safe(me, true), safe(drone, true);
+        call(0x61E3F9C208A4F29Dull, me, drone, -1);                                                // SET_PED_INTO_VEHICLE
+        for (int i = 0; i < 60 && !(seat() == drone); i++) pWait(0);
+        if (!(seat() == drone)) return log("the player didn't get into the drone"), land(false), note("the drone didn't start"), false;
+        call(0x3465D18749B305EBull, drone, true, true, false);                                     // SET_VEHICLE_ENGINE_ON
+        log("a drone of our own at %.0f %.0f %.0f", home.x, home.y, home.z);
+        return true;
+    }
+
+    // The player back to where they stood, and the drone gone. HURRY: the plugin goes, so nothing can be waited for.
+    void land(bool hurry) {
+        if (!on) return;
+        on = false;
+        const auto wait = [&](DWORD ms) { if (!hurry) pWait(ms); };
+        const Ent now = player();
+        if (!(now == me) || dead(me)) {  // (the game has its own way with those)
+            if (exists(me)) show(me, true), safe(me, false);
+            if (exists(drone) && !(seat() == drone)) remove(drone);
+            return log("the player died or changed in flight: left where they are");
+        }
+        // In the drone, so that the ground there loads before anyone stands on it.
+        const Ent mover = exists(drone) && seat() == drone ? drone : me;
+        hold(mover, true), put(mover, home);
+        const ULONGLONG began = GetTickCount64();
+        wait(100);
+        while (!hurry && !yes(call(0xAD4630A3414E9FF6ull, mover)) && GetTickCount64() - began < 8000) pWait(50);  // HAS_COLLISION_LOADED_AROUND_ENTITY
+        const Vec feet{home.x, home.y, home.z - 1};  // (a ped is put down by its feet, and its place is its middle)
+        for (int i = 0; i < 3; i++) {
+            if (seat().valid()) call(0x834CDF67555CB075ull, me, false, false), wait(0);            // CLEAR_PED_TASKS_IMMEDIATELY
+            hold(me, false), put(me, feet), wait(0);
+            if (!seat().valid()) break;
+        }
+        call(0xBA3B9AE430D463F9ull, me, heading);                                                  // SET_ENTITY_HEADING
+        show(me, true);
+        if (exists(drone)) {
+            hold(drone, false);
+            if (seat() == drone) safe(drone, false), log("the player couldn't be taken out of the drone: it stays");
+            else remove(drone);
+        }
+        wait(500), safe(me, false);
+        const Vec at = vec(call(0x6C660BB25792A0F9ull, me, true));
+        log("back where it was launched, %.1f m off, after %u ms", quad::length(at - home), unsigned(GetTickCount64() - began));
+    }
+} g_own;
+
+int launchRow() { return g_own.on ? 2 : g_game.drone.valid() ? 0 : 1; }
+
+ULONGLONG g_seatAt, g_raceLeft;  // when to look at the seat again; when a race was left
+
+void leave(bool there, bool hurry = false) {
     if (!g_game.drone.valid()) return;
     eachframe::tell({});
     g_pilot.stop(there);
-    g_radio.close();
-    pKeysOff(onKey);
     if (g_menu.isOpen()) g_menu.close(), save();
     giveInputBack();
     g_game.drone = {};
     g_cost.say();
-    log("out of the race's drone");
+    log(g_own.on ? "the drone is stopped" : "out of the race's drone");
+    if (g_own.on) g_own.land(hurry);
+    else g_raceLeft = GetTickCount64();
+    g_seatAt = 0;
+}
+
+float sinceLast() {  // seconds, by the clock: for the menu and the keys out of the drone
+    static ULONGLONG was;
+    const ULONGLONG now = GetTickCount64(), gap = now - std::exchange(was, now);
+    return std::min(float(gap) * 0.001f, 0.1f);
+}
+
+// Out of the race's drone: is the menu wanted, or a drone of our own? How long to wait for the next look.
+DWORD idle(ULONGLONG now) {
+    const bool bound = g_config.circle.at >= 0;
+    if (bound || g_menu.isOpen() || g_radio.isOpen() || g_search.busy) tendRadio(now, g_menu.isOpen() ? 1000 : 5000, false);
+    const bool open = g_menu.isOpen();
+    controls(sinceLast(), false);
+    bool launch = g_menu.launched();
+    const bool circle = g_circleOn.look(g_config.circle), square = g_squareOn.look(g_config.square);
+    if ((circle || square) && !open) {
+        // Just out of a race, or while a screen of the game's is up (its results), both are the game's. Else Circle launches
+        // and Square does nothing.
+        const bool race = (g_raceLeft && now - g_raceLeft < 8000) || !g_game.plainView();
+        if (circle) (race ? g_circleRace : launch) = true;
+        if (square) g_squareRace = race;
+    }
+    g_circleRace = g_circleRace && g_circleOn.on && radioThere(), g_squareRace = g_squareRace && g_squareOn.on && radioThere();
+    g_circle.frame(g_circleRace), g_square.frame(g_squareRace);
+    if (launch) {
+        g_circle.release(), g_square.release();
+        if (g_own.launch()) return g_seatAt = 0, 0;
+    }
+    if (now < g_noteUntil) pDrawText(g_note, 0.5f, 0.86f, 0.024f, 0xFFFFFFFFu, 1);
+    const uint32_t rest = g_config.padMenu & ~kPadNavButtons;
+    const bool near_ = rest && (g_padWas & rest) == rest;  // half of the menu's pair is held: every frame counts
+    return g_menu.isOpen() || g_owner || near_ || now < g_noteUntil || g_circle.down || g_square.down ? 0 : 30;
 }
 
 // One look at things; how long to wait for the next.
 DWORD tick() {
     const ULONGLONG now = GetTickCount64();
     if (!g_game.drone.valid()) {
+        if (now < g_seatAt) return idle(now);
+        g_seatAt = now + 500;
         const Ent e = seat();
-        if (!e.valid()) return g_other = {}, 500;
-        if (e == g_other) return 500;
-        if (model(e) != kRaceDrone) return g_other = e, 500;
+        if (g_own.on && !(e == g_own.drone)) g_own.land(false);  // (got out before the first look)
+        if (!e.valid()) return g_other = {}, idle(now);
+        if (e == g_other) return idle(now);
+        if (model(e) != kRaceDrone) return g_other = e, idle(now);
+        if (g_menu.isOpen()) g_menu.close(), save();
+        giveInputBack();
+        g_circle.release(), g_square.release(), g_circleRace = g_squareRace = false;
         g_game.drone = e, g_other = {};
         g_cost.start();
-        if (const uint64_t t = iniTime(); t != g_iniTime) g_config = g_saved = readIni(), g_iniTime = t;
-        g_frame = 0, g_pace = 1, g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_lookAt = now + 250;
+        if (const uint64_t t = iniTime(); t != g_iniTime && !g_search.busy) g_config = g_saved = readIni(), g_iniTime = t;
+        g_frame = 0, g_pace = 1, g_radioAt = 0, g_radioSaid = false, g_wanted = true, g_lookAt = now + 250;
         if (pPreload) pPreload(g_picture, kPictures);
         g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
-        pKeysOn(onKey);
         g_pilot.sit();
-        log("in the race's drone");
+        log(g_own.on ? "in our own drone" : "in the race's drone");
         const bool first = !eachframe::g_tried;
         const char* why = eachframe::start(g_host);
         if (first) log(why ? "the view can't be turned on every drawn frame: %s" : "the view is turned on every drawn frame", why);
@@ -634,8 +883,22 @@ DWORD tick() {
     const int count = frameCount(), passed = g_frame ? std::clamp(count - g_frame, 1, 8) : 1;
     g_frame = count, g_cost.passed += passed, g_pace += (float(passed) - g_pace) * 0.05f;
     const float time = std::clamp(eachframe::live() ? frameTime() + eachframe::g_since : frameTime() * g_pace, 0.f, 0.5f);
-    controls(time);
-    const pilot::Radio radio = readRadio(now);
+    tendRadio(now, g_menu.isOpen() ? 1000 : 3000, true);
+    const bool open = g_menu.isOpen();
+    controls(time, true);
+    bool stop = g_menu.launched();
+    const bool circle = g_circleOn.look(g_config.circle), square = g_squareOn.look(g_config.square);
+    if (g_own.on) {
+        if (circle && !open) stop = true;
+        if (square && !open) g_config.fly.camera = g_saved.fly.camera = !g_config.fly.camera;  // (for now: the ini keeps its own)
+        if (stop) return leave(true), 0;
+    } else {
+        if (circle && !open) g_circleRace = true;
+        if (square && !open) g_squareRace = true;
+        g_circleRace = g_circleRace && g_circleOn.on && radioThere(), g_squareRace = g_squareRace && g_squareOn.on && radioThere();
+        g_circle.frame(g_circleRace), g_square.frame(g_squareRace);
+    }
+    const pilot::Radio radio = readRadio();
     g_pilot.frame(radio, g_config.fly, g_wanted, time);
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
@@ -647,12 +910,20 @@ DWORD tick() {
     return 0;
 }
 
-void onUnload() { leave(exists(g_game.drone)), eachframe::stop(); }
+void onUnload() {
+    leave(exists(g_game.drone), true), eachframe::stop();
+    g_own.land(true);  // (between the launch and the first look at it)
+    g_circle.release(), g_square.release();
+    if (g_menu.isOpen()) g_menu.close(), save();
+    giveInputBack(), pKeysOff(onKey);
+    g_search.end(), g_radio.close();
+}
 
 void scriptMain() {
     findIni();
     g_config = g_saved = readIni(), upgrade(), g_iniTime = iniTime(), loadLook();  // (here, so the start of a race needn't wait for the disk)
     if (pOnUnload) pOnUnload(g_module, onUnload);
+    pKeysOn(onKey);
     log("%s loaded", VD_VERSION_STR);
     for (;;) pWait(tick());
 }
@@ -665,7 +936,7 @@ bool find(HMODULE from, const char* name, F& out) {
 bool resolve() {
     const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     if (!vh) return false;
-    find(vh, "getGameBase", g_host.base), find(vh, "memRead", g_host.read), find(vh, "getGameVersion", g_host.version);
+    find(vh, "spawnVehicle", pSpawnVehicle), find(vh, "getGameBase", g_host.base), find(vh, "memRead", g_host.read), find(vh, "getGameVersion", g_host.version);
     find(vh, "unloadHandlerRegister", pOnUnload), find(vh, "holdGamePad", pHoldPad), find(vh, "getPadState", pPad);
     find(vh, "getPadKind", pPadKind), find(vh, "preloadTextures", pPreload);
     find(vh, "inputOwnerPush", pOwnInput), find(vh, "inputOwnerPop", pDisownInput);
