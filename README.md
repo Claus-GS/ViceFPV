@@ -35,7 +35,8 @@ Velocidrone. What I went for is the smoothest flight with the least impact on pe
 
 ## Install
 
-Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases), then in ViceHook's folder:
+Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases) or from
+[LibertyCity](https://libertycity.net/files/file251761.html), then in ViceHook's folder:
 
 ```
 install.bat -Mod path\to\ViceFPV-0.14.1.zip
