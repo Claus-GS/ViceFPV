@@ -1,10 +1,10 @@
 # Vice FPV
 
+<p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
+
 Fly an FPV drone in GTA VI with your own radio. Vice FPV gives the drone from the game's **drone races** real acro controls and a
 tilted FPV camera, and lets you **launch it anywhere** in free roam. It's for story mode on PC and runs on
 [ViceHook](https://github.com/0x000NULL/vicehook).
-
-<p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
 
 I fly with a RadioMaster Pocket, and the game's drone races didn't feel like a drone at all. So I made this. **It's not perfect,
 and it's still GTA physics**: the drone, the collisions and the world are the game's, so don't expect a simulator like Liftoff or
