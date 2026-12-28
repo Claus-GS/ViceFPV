@@ -118,10 +118,17 @@ inline int preset(const Config& c) {  // -1: the player's own
 struct Model { const char* name; const char* about; float power, kmh, turnLag, pushLag; };
 constexpr Model kModels[] = {
     {"Original", "ViceDrone's own, as it has always flown", 7, 140, 25, 35},
-    // BETAFPV Meteor65 Pro II: 22.6 g without its 1S battery (M), 5.17 to 1 (M)
-    {"Tiny whoop 65 mm", "35 g, 1S. Light and slow, stops at once", 5.2f, 55, 20, 30},
+    // Kayou Frames' four (kayou-frames.com/en/frames.html).
     // 85 g (R), 7.8 to 1 (M)
     {"KayouMini 2.5\"", "85 g, 2S. Quick to turn, good in gaps", 7.8f, 110, 15, 22},
+    // The two 5" are 650 to 800 g (M), and the Kayouflip's frame is 46 g lighter (M). A 2207 1800 kV pulls 2098 g on the bench
+    // (miniquadtestbench.com); a fifth is taken off for the battery's sag. Speed: 1950 and 1750 kV, the two ends of their range.
+    {"Kayouflip 5\"", "715 g, 6S. Freestyle in open fields", 9.4f, 175, 23, 30},
+    {"Kayoudur 5\"", "760 g, 6S. Tough, for bandos", 8.8f, 155, 27, 32},
+    // 660 g (R) and a 6S 3300 of 530 g (M). A 2807 1300 kV pulls 2388 g on the bench with 7040 (MAD), less a fifth.
+    {"Kayouloin 7\"", "1190 g, 6S. Long range, for mountains", 6.4f, 140, 42, 52},
+    // BETAFPV Meteor65 Pro II: 22.6 g without its 1S battery (M), 5.17 to 1 (M)
+    {"Tiny whoop 65 mm", "35 g, 1S. Light and slow, stops at once", 5.2f, 55, 20, 30},
     // GEPRC CineLog35 V2: 309 g without its 6S battery (R)
     {"Cinewhoop 3.5\"", "515 g, 6S, ducted. Soft and steady", 5, 90, 40, 45},
     // iFlight Nazgul5 V3: 682 g (M), 190 km/h (M)

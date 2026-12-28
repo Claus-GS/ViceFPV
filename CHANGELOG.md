@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.8.0
+
+- All four Kayou Frames drones are in the menu's drone list: the Kayouflip 5", Kayoudur 5" and Kayouloin 7" beside the KayouMini 2.5".
+
 ## 0.7.0
 
 - Seven drones to pick from on the menu's Drone page: the original, a 65 mm whoop, the KayouMini 2.5, a 3.5" cinewhoop, a 5" freestyle

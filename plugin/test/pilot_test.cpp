@@ -380,7 +380,7 @@ static void menuTest() {
     m.go(1, 0), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
     m.go(1, 5), press(RIGHT), CHECK(!c.fly.quad.simulated, "the simulation off again");
     m.go(1, 0), CHECK(settings::model(c) == 0, "the original drone");
-    press(RIGHT), press(RIGHT), CHECK(settings::model(c) == 2 && near(c.fly.quad.power, 7.8f, 0.01f), "two on: the KayouMini");
+    press(RIGHT), CHECK(settings::model(c) == 1 && near(c.fly.quad.power, 7.8f, 0.01f), "one on: the KayouMini");
     press(DOWN), press(RIGHT), CHECK(settings::model(c) == -1 && c.fly.quad.power == 8, "changed: your own");
     press(UP), press(RESET), CHECK(settings::model(c) == 0, "Square: the original");
     press(LEFT), CHECK(settings::model(c) == settings::kModelCount - 1, "and round to the last"), press(RIGHT);

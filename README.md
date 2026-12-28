@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the other drones of 0.7.0 and the motor simulation as it is since 0.6.0. They pass their tests outside the game.
+The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the drones added in 0.7.0 and 0.8.0 and the motor simulation as it is since 0.6.0. They pass their tests outside the game.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.7.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.8.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -36,14 +36,19 @@ The menu's Drone page has these, all flown by the same sums with other numbers. 
 | | Weight | Thrust to weight | Top speed | After |
 |---|---|---|---|---|
 | Original | | 7 | 140 km/h | ViceDrone 0.2.0 |
+| KayouMini 2.5" | 85 g | 7.8 | 110 km/h * | [its page](https://kayou-frames.com/en/kayoumini-2-5.html) |
+| Kayouflip 5" | 715 g * | 9.4 * | 175 km/h * | [its page](https://kayou-frames.com/en/kayouflip-5.html): 650 to 800 g |
+| Kayoudur 5" | 760 g * | 8.8 * | 155 km/h * | [its page](https://kayou-frames.com/en/kayoudur-5.html): 650 to 800 g |
+| Kayouloin 7" | 1190 g * | 6.4 * | 140 km/h * | [its page](https://kayou-frames.com/en/kayouloin-7.html), [a build of 660 g without battery](https://rotorbuilds.com/build/30610) |
 | Tiny whoop 65 mm | 35 g * | 5.2 | 55 km/h * | [BETAFPV Meteor65 Pro II](https://betafpv.com/collections/meteor-whoops/products/meteor65-pro-ii-brushless-whoop-quadcopter) |
-| KayouMini 2.5" | 85 g | 7.8 | 110 km/h * | below |
 | Cinewhoop 3.5" | 515 g * | 5 * | 90 km/h * | [GEPRC CineLog35 V2](https://oscarliang.com/geprc-cinelog35-v2/) |
 | Freestyle 5" | 682 g | 9 * | 190 km/h | [iFlight Nazgul5 V3](https://shop.iflight.com/Nazgul5-V3-6S-HD-Pro1891) |
 | Racer 5" | 525 g | 13.5 * | 240 km/h | [iFlight Mach R5 Sport](https://shop.iflight.com/Mach-R5-Sport-6S-Pro2178) |
 | Long range 7" | 1621 g | 5.5 * | 150 km/h * | [iFlight Chimera7 Pro V2](https://shop.iflight.com/Chimera7-Pro-V2-6S-O4-HD-Pro2259) |
 
-\* an estimate, as are all turn and motor delays. The weight counts through the thrust to weight and the delays. The drone you
+\* an estimate, as are all turn and motor delays. The Kayous' thrust comes from bench tests of motors like theirs
+([2207](https://www.miniquadtestbench.com/sunnysky-e-r2207-1800kv.html), [2807](https://rcdrone.top/products/src-mad-622-bsc-2807-fpv-drone-motor)),
+less a fifth for the battery's sag. Their Betaflight PIDs don't count here: this flight has no PID loop. The weight counts through the thrust to weight and the delays. The drone you
 see in the game stays the race's own.
 
 **Motor simulation**, an experiment on the same page, works it out from motors, weight and Betaflight's PIDs instead. Its drone is a
