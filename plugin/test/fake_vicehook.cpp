@@ -38,7 +38,16 @@ __declspec(dllexport) void scriptUnregister(HMODULE) { S.unregistered = true; }
 __declspec(dllexport) void scriptWait(DWORD ms) { S.waited = ms, SwitchToFiber(g_host); }
 __declspec(dllexport) void unloadHandlerRegister(HMODULE, void (*h)()) { g_unload = h; }
 __declspec(dllexport) BOOL holdGamePad(HMODULE, const char*, uint32_t mask) { S.held = mask, S.holds++; return TRUE; }
-__declspec(dllexport) BOOL keyIsDown(int vk) { return vk == S.key; }
+using KeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
+static KeyHandler g_keys;
+__declspec(dllexport) void keyboardHandlerRegister(KeyHandler h) { g_keys = h; }
+__declspec(dllexport) void keyboardHandlerUnregister(KeyHandler) { g_keys = nullptr; }
+__declspec(dllexport) void key(int vk, bool up) { if (g_keys) g_keys(DWORD(vk), 1, 0, FALSE, FALSE, up, up); }
+__declspec(dllexport) BOOL getPadState(uint16_t* p) { memset(p, 0, 12), *p = S.pad; return TRUE; }
+__declspec(dllexport) void blockGameInput(uint32_t) { S.blocks++; }
+__declspec(dllexport) int inputOwnerPush(HMODULE, const char*, uint32_t) { return S.owner = 9; }
+__declspec(dllexport) BOOL inputOwnerPop(int id) { if (id == S.owner) S.owner = 0; return TRUE; }
+__declspec(dllexport) void drawRect(float, float, float, float, uint32_t) { S.rects++; }
 __declspec(dllexport) void logLine(const char* t) { printf("  log: %s\n", t); }
 __declspec(dllexport) void drawText(const char* t, float, float, float, uint32_t, int) { strncpy(S.text, t, 99); }
 __declspec(dllexport) void nativeInit(uint64_t id) { g_id = id, g_args.clear(); }
@@ -51,7 +60,8 @@ __declspec(dllexport) uint64_t* nativeCall() {
         {0x0121BBE16337CEB2, 6}, {0x6C024422F1CAC1EA, 4}, {0x91692E90E3664484, 4}, {0xB7CB1BED799F158E, 0},
         {0x13D4BE90ACAD1FDA, 0}, {0x15B993B9A8320786, 2}, {0x77262BD6D89991A6, 2}, {0x8D59EC9B56DBFD7D, 2},
         {0x9BE7E061BA0276EC, 2}, {0x9EC7FF3778D6A435, 2}, {0x1B6BD1B0CCD7EE98, 6}, {0x611B6219061182BE, 4},
-        {0xF52878E69C20597E, 5}, {0x2802AEBAB1981F49, 2}};
+        {0xF52878E69C20597E, 5}, {0x2802AEBAB1981F49, 2},
+        {0x904F5A6D023F2080, 6}, {0x37B27ED0E86B4B03, 3}, {0x14AA6AA9FA4BE224, 1}};
     S.natives++;
     const auto known = cells.find(g_id);
     if (known == cells.end() || known->second != g_args.size()) {
@@ -62,7 +72,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
     switch (g_id) {
         case 0x6471F11FF69D8A77: g_ret[0] = 7; break;
         case 0xE5D157829F6B52FE: g_ret[0] = S.seat; break;
-        case 0xD1F0E9882BD42914: g_ret[0] = S.seat == g_args[0]; break;
+        case 0xD1F0E9882BD42914: g_ret[0] = g_args[0] == 200; break;
         case 0x6DEF2C9A2589560C: g_ret[0] = S.seat == 200 ? 0xA63BAA8E11CBBCFFull : 0x1234; break;
         case 0xEB31C3C7A18DFDD6: g_ret[0] = cell(S.dt); break;
         case 0x6C660BB25792A0F9: vec(S.at); break;
@@ -71,12 +81,14 @@ __declspec(dllexport) uint64_t* nativeCall() {
         case 0x0121BBE16337CEB2: read(2, S.rot); break;
         case 0x91692E90E3664484: read(2, S.v), S.moves++; break;
         case 0xB7CB1BED799F158E: g_ret[0] = !S.cam; break;
-        case 0x13D4BE90ACAD1FDA: vec(S.cam ? S.camAt : S.at); break;
+        case 0x13D4BE90ACAD1FDA: vec(S.at); break;
         case 0x15B993B9A8320786: g_ret[0] = 5; break;
         case 0x1B6BD1B0CCD7EE98: S.cam = g_args[0] != 0; break;
         case 0x611B6219061182BE: read(1, S.camAt); break;
         case 0xF52878E69C20597E: read(1, S.camRot); break;
         case 0x2802AEBAB1981F49: S.destroyed++; break;
+        case 0x904F5A6D023F2080: S.attached++; break;
+        case 0x37B27ED0E86B4B03: S.hidden = !g_args[2]; break;
     }
     return g_ret;
 }

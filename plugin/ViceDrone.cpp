@@ -1,7 +1,8 @@
 // ViceDrone.asi: the game's own drone races, flown like an FPV drone with a radio. For GTA VI under ViceHook.
 //
 // Out of the race's drone it does nothing but ask, twice a second, what the player sits in. In it, it opens the radio
-// (radio.h), and each frame gives the drone its speed and attitude and moves one script camera (pilot.h, quad.h).
+// (radio.h), and each frame gives the drone its speed and attitude and turns one script camera (pilot.h, quad.h). The
+// menu (menu.h) opens there only.
 // It changes nothing in the game's code or memory and hooks nothing. It only calls natives, through ViceHook.
 #include <windows.h>
 
@@ -11,9 +12,14 @@
 #include <cstdlib>
 #include <cstring>
 #include <cwchar>
+#include <string>
+#include <utility>
+#include <vector>
 
+#include "menu.h"
 #include "pilot.h"
 #include "radio.h"
+#include "settings.h"
 #include "version.h"
 
 namespace {
@@ -38,7 +44,18 @@ void (*pLog)(const char*);
 void (*pDrawText)(const char*, float, float, float, uint32_t, int);
 void (*pOnUnload)(HMODULE, void (*)());                // (0.10.0)
 BOOL (*pHoldPad)(HMODULE, const char*, uint32_t);      // (0.31.0)
-BOOL (*pKeyIsDown)(int);                               // (0.32.0)
+void (*pDrawRect)(float, float, float, float, uint32_t);
+using KeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
+void (*pKeysOn)(KeyHandler);
+void (*pKeysOff)(KeyHandler);
+void (*pBlock)(uint32_t);                              // 1 the keyboard, 2 the pad's D-pad, Cross and Circle
+constexpr uint32_t kKeyboard = 1, kPadNav = 2, kPadNavButtons = 0x300F;
+constexpr WORD kPadUp = 1, kPadDown = 2, kPadLeft = 4, kPadRight = 8, kPadArrows = 15, kPadL1 = 0x100, kPadR1 = 0x200,
+               kPadA = 0x1000, kPadB = 0x2000, kPadX = 0x4000;
+struct PadState { WORD buttons; BYTE triggers[2]; SHORT sticks[4]; };
+BOOL (*pPad)(PadState*);                               // (0.6.0)
+int (*pOwnInput)(HMODULE, const char*, uint32_t);      // (0.21.0)
+BOOL (*pDisownInput)(int);
 
 HMODULE g_module;
 
@@ -107,20 +124,25 @@ struct Game {
 
     bool plainView() { return yes(call(0xB7CB1BED799F158Eull)); }                   // IS_GAMEPLAY_CAM_RENDERING
     Vec shownFrom() { return vec(call(0x13D4BE90ACAD1FDAull)); }                    // GET_FINAL_RENDERED_CAM_COORD
-    bool cameraOn(float lens) {
+    bool cameraOn(float lens, Vec nose) {
         cam = static_cast<int>(call(0x15B993B9A8320786ull, int(0x19286A9), false)[0]);  // CREATE_CAMERA
         if (cam < 0) return say("the game gave no camera: its own view stays"), false;
         call(0x77262BD6D89991A6ull, cam, lens);                                     // SET_CAM_FOV
         call(0x8D59EC9B56DBFD7Dull, cam, 0.05f);                                    // SET_CAM_NEAR_CLIP
         call(0x9BE7E061BA0276ECull, cam, 0.f);                                      // SET_CAM_MOTION_BLUR_STRENGTH
+        call(0x904F5A6D023F2080ull, cam, drone, nose, true);                        // ATTACH_CAM_TO_ENTITY, in its axes
         call(0x9EC7FF3778D6A435ull, cam, true);                                     // SET_CAM_ACTIVE
         call(0x1B6BD1B0CCD7EE98ull, true, false, 0, true, false, 0);                // RENDER_SCRIPT_CAMS
         return true;
     }
     void cameraAt(Vec at, Vec angles) {
         call(0x611B6219061182BEull, cam, at, false);                                // SET_CAM_COORD
-        call(0xF52878E69C20597Eull, cam, angles, 2, false);                         // SET_CAM_ROT
+        cameraTurn(angles);
     }
+    void cameraTurn(Vec angles) { call(0xF52878E69C20597Eull, cam, angles, 2, false); }  // SET_CAM_ROT
+    void cameraLoose() { call(0x14AA6AA9FA4BE224ull, cam); }                        // DETACH_CAM
+    void lens(float degrees) { call(0x77262BD6D89991A6ull, cam, degrees); }
+    void show(bool on) { call(0x37B27ED0E86B4B03ull, drone, on); }                  // SET_ENTITY_VISIBLE
     void cameraOff(bool back) {
         call(0x9EC7FF3778D6A435ull, cam, false);
         call(0x2802AEBAB1981F49ull, cam, false);                                    // DESTROY_CAM
@@ -133,14 +155,16 @@ struct Game {
 // ---- ViceDrone.ini, beside the .asi. Read each time the player sits down in the drone --------------------------------
 
 const char kDefaults[] =
-    "; ViceDrone: the drone races with an FPV radio. Read each time you start a drone race, so no restart is needed.\r\n"
+    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9, in a drone race) changes\r\n"
+    "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
     "; The order of the first four channels: A roll, E pitch, T throttle, R yaw. AETR is what ELRS uses.\r\n"
+    "; Or four numbers: the channels of roll, pitch, throttle and yaw.\r\n"
     "channels=AETR\r\n"
     "; Channels that go the wrong way, as letters. Example: reverse=E\r\n"
     "reverse=\r\n"
-    "; The channel of your arm switch, 5 to 8. 0: no switch, throttle down arms.\r\n"
+    "; The channel of your arm switch, 5 to 8; -5 to -8 when its low end arms. 0: no switch, throttle down arms.\r\n"
     "arm_channel=0\r\n"
     "; The radio's USB id. This one is every EdgeTX and OpenTX radio in USB joystick mode.\r\n"
     "usb=1209:4F54\r\n"
@@ -165,11 +189,20 @@ const char kDefaults[] =
     "fpv=1\r\n"
     "tilt=25\r\n"
     "fov=90\r\n"
+    "; 1: the drone's own body isn't drawn while you look through its camera.\r\n"
+    "hide_drone=1\r\n"
     "\r\n"
     "[keys]\r\n"
-    "; Switches between the radio and the game's own controls. It only does something while you are in the race's drone.\r\n"
-    "; A Windows key code: 0x76 is F7.\r\n"
-    "toggle=0x76\r\n";
+    "; toggle switches between the radio and the game's own controls. Both only do something in the race's drone.\r\n"
+    "; Windows key codes: 0x76 is F7, 0x78 is F9.\r\n"
+    "toggle=0x76\r\n"
+    "menu=0x78\r\n"
+    "\r\n"
+    "[pad]\r\n"
+    "; The same on the pad: two buttons or more, held together for half a second. none: not on the pad.\r\n"
+    "; L1 R1 L3 R3 Up Down Left Right Cross Circle Square Triangle Share\r\n"
+    "menu=R1 + Right\r\n"
+    "toggle=none\r\n";
 
 wchar_t g_ini[MAX_PATH];
 
@@ -216,31 +249,17 @@ quad::Rate rates(const wchar_t* key) {
     return r;
 }
 
-struct Config {
-    pilot::Settings fly;
-    int at[4] = {0, 1, 2, 3};  // the channels of roll, pitch, throttle and yaw
-    bool back[4] = {};
-    int arm = 0, key = VK_F7;
-    unsigned vendor = 0x1209, product = 0x4F54;
-};
+using settings::Config;
 
 Config readIni() {
     Config c;
     char t[64];
-    const char* const kLetters = "AETR";
     text(L"radio", L"channels", L"AETR", t, sizeof(t));
-    int at[4], good = strlen(t) == 4;
-    for (int i = 0; i < 4 && good; i++) {
-        at[i] = -1;
-        for (int k = 0; k < 4; k++) if ((t[k] & ~0x20) == kLetters[i]) at[i] = k;
-        good = at[i] >= 0;
-    }
-    if (good) memcpy(c.at, at, sizeof(at));
-    else log("channels: \"%s\" should be the letters A, E, T and R: AETR is used", t);
+    if (!settings::channelsFrom(t, c.at)) log("channels: \"%s\" should be the letters A, E, T and R: AETR is used", t);
     text(L"radio", L"reverse", L"", t, sizeof(t));
     for (const char* p = t; *p; p++)
-        for (int i = 0; i < 4; i++) if ((*p & ~0x20) == kLetters[i]) c.back[i] = true;
-    c.arm = int(value(L"radio", L"arm_channel", 0, 0, RadioPort::kChannels));
+        for (int i = 0; i < 4; i++) if ((*p & ~0x20) == settings::letters()[i]) c.back[i] = true;
+    c.arm = int(value(L"radio", L"arm_channel", 0, -RadioPort::kChannels, RadioPort::kChannels));
     text(L"radio", L"usb", L"1209:4F54", t, sizeof(t));
     if (sscanf(t, "%x:%x", &c.vendor, &c.product) != 2) c.vendor = 0x1209, c.product = 0x4F54;
     c.fly.quad.roll = rates(L"roll"), c.fly.quad.pitch = rates(L"pitch"), c.fly.quad.yaw = rates(L"yaw");
@@ -253,9 +272,37 @@ Config readIni() {
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
     c.fly.tilt = value(L"camera", L"tilt", 25, -30, 80);
     c.fly.lens = value(L"camera", L"fov", 90, 40, 130);
+    c.fly.hide = value(L"camera", L"hide_drone", 1, 0, 1) > 0.5f;
     text(L"keys", L"toggle", L"0x76", t, sizeof(t));
     c.key = int(strtol(t, nullptr, 0));
+    text(L"keys", L"menu", L"0x78", t, sizeof(t));
+    c.menuKey = int(strtol(t, nullptr, 0));
+    text(L"pad", L"menu", L"R1 + Right", t, sizeof(t));
+    if (!settings::padFrom(t, c.padMenu)) log("[pad] menu: \"%s\" should be two buttons or more: R1 + Right is used", t);
+    text(L"pad", L"toggle", L"none", t, sizeof(t));
+    if (!settings::padFrom(t, c.padToggle)) log("[pad] toggle: \"%s\" should be two buttons or more, or none", t);
     return c;
+}
+
+uint64_t iniTime() {  // when it was last written
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(g_ini, GetFileExInfoStandard, &a)) return 0;
+    return uint64_t(a.ftLastWriteTime.dwHighDateTime) << 32 | a.ftLastWriteTime.dwLowDateTime;
+}
+
+// Writes what differs between WAS and NOW. The file's notes and other lines stay.
+void writeIni(const Config& was, const Config& now) {
+    std::vector<std::string> old;
+    settings::lines(was, [&](const char*, const char*, const std::string& t) { old.push_back(t); });
+    size_t i = 0;
+    int wrote = 0, failed = 0;
+    settings::lines(now, [&](const char* section, const char* key, const std::string& t) {
+        if (old[i++] == t) return;
+        const auto wide = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };  // (plain letters only)
+        (WritePrivateProfileStringW(wide(section).c_str(), wide(key).c_str(), wide(t).c_str(), g_ini) ? wrote : failed)++;
+    });
+    if (failed) log("ViceDrone.ini can't be written: the changes last until the game closes");
+    else if (wrote) log("%d settings saved", wrote);
 }
 
 // ---- the script ----------------------------------------------------------------------------------------------------
@@ -263,16 +310,146 @@ Config readIni() {
 Game g_game;
 pilot::Pilot<Game> g_pilot(g_game);
 RadioPort g_radio;
-Config g_config;
+Config g_config, g_saved;  // the settings, and as the ini has them
+uint64_t g_iniTime;
+menu::Menu g_menu;
 Ent g_other;           // what the player sits in when it isn't the race's drone
 ULONGLONG g_lookAt;    // when to look at the seat, or for the radio, again
 ULONGLONG g_radioAt;
-bool g_wanted = true, g_keyWas, g_radioSaid, g_heardSaid;
+bool g_wanted = true, g_radioSaid, g_heardSaid;
 
-bool keyDown(int vk) {
-    if (vk < 1 || vk > 254) return false;
-    return pKeyIsDown ? pKeyIsDown(vk) != 0 : GetAsyncKeyState(vk) < 0;
+// ---- keys and the pad, in the race's drone only ----------------------------------------------------------------------
+
+int g_pressed, g_heldKey;     // the keyboard key pressed since the last frame; the one held
+WORD g_padWas;
+bool g_padFree;               // all let go since the menu opened
+float g_menuHeld, g_toggleHeld;
+int g_owner;                  // the menu's place in ViceHook's list of who has the buttons
+
+void onKey(DWORD key, WORD, BYTE, BOOL, BOOL, BOOL, BOOL up) {
+    if (key < 8 || (key >= VK_GAMEPAD_A && key <= VK_GAMEPAD_RIGHT_THUMBSTICK_LEFT)) return;  // (the pad: getPadState)
+    if (!up) g_pressed = g_heldKey = int(key);
+    else if (int(key) == g_heldKey) g_heldKey = 0;
 }
+
+menu::Move moveOf(int key) {
+    switch (key) {
+        case VK_UP: return menu::UP;
+        case VK_DOWN: return menu::DOWN;
+        case VK_LEFT: return menu::LEFT;
+        case VK_RIGHT: return menu::RIGHT;
+        case VK_RETURN: return menu::OK;
+        case VK_ESCAPE: case VK_BACK: return menu::BACK;
+        case VK_PRIOR: return menu::PAGE_BACK;
+        case VK_NEXT: case VK_TAB: return menu::PAGE_ON;
+        case VK_DELETE: return menu::RESET;
+    }
+    return menu::NOTHING;
+}
+menu::Move moveOfPad(WORD b) {
+    if (b & kPadUp) return menu::UP;
+    if (b & kPadDown) return menu::DOWN;
+    if (b & kPadLeft) return menu::LEFT;
+    if (b & kPadRight) return menu::RIGHT;
+    if (b & kPadA) return menu::OK;
+    if (b & kPadB) return menu::BACK;
+    if (b & kPadL1) return menu::PAGE_BACK;
+    if (b & kPadR1) return menu::PAGE_ON;
+    if (b & kPadX) return menu::RESET;
+    return menu::NOTHING;
+}
+
+// True once when all of COMBO and nothing else has been held for half a second.
+bool combo(uint32_t combo, WORD pad, float& held, float time) {
+    if (!combo || pad != combo) return held = 0, false;
+    const float was = held;
+    held += time;
+    return was < 0.5f && held >= 0.5f;
+}
+
+struct Canvas {
+    void rect(float x, float y, float w, float h, uint32_t rgba) { pDrawRect(x, y, w, h, rgba); }
+    void text(const char* t, float x, float y, float size, uint32_t rgba, int align) { pDrawText(t, x, y, size, rgba, align); }
+};
+
+void openMenu() {
+    g_menu.open(), g_padFree = false;
+    if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceDrone's menu", kKeyboard | kPadNav);
+}
+void save() {
+    writeIni(g_saved, g_config);
+    g_saved = g_config, g_iniTime = iniTime();
+}
+void giveInputBack() {
+    if (g_owner && pDisownInput) pDisownInput(g_owner);
+    g_owner = 0;
+}
+
+// The keys, the menu and its buttons, for one frame.
+void controls(float time) {
+    PadState p{};
+    if (pPad) pPad(&p);
+    const WORD pad = p.buttons, fresh = pad & ~g_padWas;
+    const int key = std::exchange(g_pressed, 0);
+    g_padWas = pad;
+    if (!g_menu.isOpen()) {
+        // The game and other mods get the buttons back once those that closed the menu are let go.
+        if (g_owner && !pad && !g_heldKey) giveInputBack();
+        if ((key && key == g_config.key) || combo(g_config.padToggle, pad, g_toggleHeld, time))
+            g_wanted = !g_wanted, log(g_wanted ? "the radio flies" : "the game's own controls");
+        if ((key && key == g_config.menuKey) || combo(g_config.padMenu, pad, g_menuHeld, time)) return openMenu();
+        // The menu's D-pad button isn't the game's while the other one is held.
+        const uint32_t nav = g_config.padMenu & kPadNavButtons, rest = g_config.padMenu & ~kPadNavButtons;
+        if (nav && rest && (pad & rest) == rest && (g_pilot.flying() || (pad & nav))) pBlock(kPadNav);
+        return;
+    }
+    if (!g_owner) pBlock(kKeyboard | kPadNav);
+    if (pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF30F);  // L1, R1 and Square too, where ViceHook can
+    menu::Input in;
+    if (!pad) g_padFree = true;
+    in.key = key, in.pad = pad, in.time = time;
+    in.press = moveOf(key), in.held = moveOf(g_heldKey);
+    if (g_padFree) {
+        if (in.press == menu::NOTHING) in.press = moveOfPad(fresh);
+        if (in.held == menu::NOTHING) in.held = moveOfPad(pad & kPadArrows);
+    }
+    if (in.held < menu::UP || in.held > menu::RIGHT) in.held = menu::NOTHING;
+    in.radio = g_radio.isOpen() && g_radio.heard();
+    for (int i = 0; i < settings::kChannels; i++) in.channels[i] = g_radio.channel(i);
+    if (key && key == g_config.menuKey && !g_menu.binding()) g_menu.close();
+    else g_menu.frame(in, g_config);
+    if (!g_menu.isOpen()) return save();
+    Canvas to;
+    g_menu.draw(to, g_config, in);
+}
+
+// ---- what it cost, for ViceHook.log ----------------------------------------------------------------------------------
+
+struct Cost {
+    LONGLONG began, last;
+    double unit, own, most, longest;  // ms
+    int frames, slow, slowEarly;
+    static LONGLONG clock() { LARGE_INTEGER t; return QueryPerformanceCounter(&t), t.QuadPart; }
+    void start() {
+        LARGE_INTEGER f;
+        QueryPerformanceFrequency(&f);
+        *this = {}, unit = 1000.0 / double(f.QuadPart), began = clock();
+    }
+    void frame(LONGLONG from) {
+        const LONGLONG now = clock();
+        const double mine = double(now - from) * unit, gap = last ? double(from - last) * unit : 0;
+        last = from, frames++, own += mine;
+        if (mine > most) most = mine;
+        if (gap > longest) longest = gap;
+        if (gap > 25) slow++, slowEarly += double(now - began) * unit < 10000;
+    }
+    void say() const {
+        if (frames < 60) return;
+        log("%d frames, %.1f a second; over 25 ms: %d, %d of them in the first 10 s, the longest %.0f ms. This mod: %.0f us a frame, the most %.0f",
+            frames, frames * 1000.0 / (double(last - began) * unit), slow, slowEarly, longest, own * 1000 / frames, most * 1000);
+    }
+};
+Cost g_cost;
 
 void hint(pilot::Hint h) {
     const char* t = nullptr;
@@ -303,7 +480,9 @@ pilot::Radio readRadio(ULONGLONG now) {
     }
     const auto stick = [](int i) { return g_radio.channel(g_config.at[i]) * (g_config.back[i] ? -1.f : 1.f); };
     r.sticks = {stick(0), stick(1), stick(3), (stick(2) + 1) / 2};
-    r.armed = !g_config.arm || g_radio.channel(g_config.arm - 1) > 0.3f;
+    const int arm = g_config.arm;
+    r.armed = !arm || (arm > 0 ? g_radio.channel(arm - 1) > 0.3f : g_radio.channel(-arm - 1) < -0.3f);
+    r.held = g_menu.isOpen();
     return r;
 }
 
@@ -311,7 +490,11 @@ void leave(bool there) {
     if (!g_game.drone.valid()) return;
     g_pilot.stop(there);
     g_radio.close();
+    pKeysOff(onKey);
+    if (g_menu.isOpen()) g_menu.close(), save();
+    giveInputBack();
     g_game.drone = {};
+    g_cost.say();
     log("out of the race's drone");
 }
 
@@ -324,23 +507,27 @@ DWORD tick() {
         if (e == g_other) return 500;
         if (model(e) != kRaceDrone) return g_other = e, 500;
         g_game.drone = e, g_other = {};
-        g_config = readIni();
-        g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_keyWas = true, g_lookAt = now + 250;
+        g_cost.start();
+        if (const uint64_t t = iniTime(); t != g_iniTime) g_config = g_saved = readIni(), g_iniTime = t;
+        g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_lookAt = now + 250;
+        g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
+        pKeysOn(onKey);
         g_pilot.sit();
         log("in the race's drone");
     }
+    const LONGLONG from = Cost::clock();
     if (!exists(g_game.drone)) return leave(false), 0;
     if (now >= g_lookAt) {
         g_lookAt = now + 250;
         if (!(seat() == g_game.drone)) return leave(true), 0;
     }
-    const bool key = keyDown(g_config.key);
-    if (key && !g_keyWas) g_wanted = !g_wanted, log(g_wanted ? "the radio flies" : "the game's own controls");
-    g_keyWas = key;
-    g_pilot.frame(readRadio(now), g_config.fly, g_wanted, std::clamp(frameTime(), 0.f, 0.5f));
+    const float time = std::clamp(frameTime(), 0.f, 0.5f);
+    controls(time);
+    g_pilot.frame(readRadio(now), g_config.fly, g_wanted, time);
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
     if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF0000);  // both triggers, both sticks
-    hint(g_pilot.hint());
+    if (!g_menu.isOpen()) hint(g_pilot.hint());
+    g_cost.frame(from);
     return 0;
 }
 
@@ -348,6 +535,7 @@ void onUnload() { leave(exists(g_game.drone)); }
 
 void scriptMain() {
     findIni();
+    g_config = g_saved = readIni(), g_iniTime = iniTime();  // (here, so the start of a race needn't wait for the disk)
     if (pOnUnload) pOnUnload(g_module, onUnload);
     log("%s loaded", VD_VERSION_STR);
     for (;;) pWait(tick());
@@ -361,10 +549,13 @@ bool find(HMODULE from, const char* name, F& out) {
 bool resolve() {
     const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     if (!vh) return false;
-    find(vh, "unloadHandlerRegister", pOnUnload), find(vh, "holdGamePad", pHoldPad), find(vh, "keyIsDown", pKeyIsDown);
+    find(vh, "unloadHandlerRegister", pOnUnload), find(vh, "holdGamePad", pHoldPad), find(vh, "getPadState", pPad);
+    find(vh, "inputOwnerPush", pOwnInput), find(vh, "inputOwnerPop", pDisownInput);
     return find(vh, "scriptRegister", pScriptRegister) && find(vh, "scriptUnregister", pScriptUnregister) &&
            find(vh, "scriptWait", pWait) && find(vh, "nativeInit", pInit) && find(vh, "nativePush64", pPush) &&
-           find(vh, "nativeCall", pCall) && find(vh, "logLine", pLog) && find(vh, "drawText", pDrawText);
+           find(vh, "nativeCall", pCall) && find(vh, "logLine", pLog) && find(vh, "drawText", pDrawText) &&
+           find(vh, "drawRect", pDrawRect) && find(vh, "blockGameInput", pBlock) &&
+           find(vh, "keyboardHandlerRegister", pKeysOn) && find(vh, "keyboardHandlerUnregister", pKeysOff);
 }
 
 }  // namespace

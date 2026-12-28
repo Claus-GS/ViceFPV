@@ -1,4 +1,5 @@
 // The flight and the race's rules in a stand-in game: no GTA, no Windows. scripts/build.sh runs it.
+#include "../menu.h"
 #include "../pilot.h"
 
 #include <chrono>
@@ -11,7 +12,7 @@ static int g_bad, g_all;
 
 struct World {
     Vec at{100, 200, 30}, v, rot{0, 0, 1.f}, camAt, camRot;
-    bool frozen = false, plain = true, cam = false, camShown = true, camBroken = false;
+    bool frozen = false, plain = true, cam = false, camShown = true, camBroken = false, looseOnly = false, loose = false, shown = true;
     float wallY = 1e9f, hover = 0;  // HOVER: how much of the given speed the game takes off a frame
     int moves = 0, points = 0, camOffs = 0, backs = 0;
     std::string said;
@@ -21,9 +22,18 @@ struct World {
     void point(Vec a) { rot = a, points++; }
     void move(Vec to) { v = to, moves++; }
     bool plainView() { return plain && !cam; }
-    Vec shownFrom() { return cam && camShown && !camBroken ? camAt : Vec{0, 0, 500}; }
-    bool cameraOn(float) { return cam = true; }
+    Vec shownFrom() {
+        if (!cam || !camShown || camBroken || (looseOnly && !loose)) return {0, 0, 500};
+        return loose ? camAt : at + fix;
+    }
+    Vec fix;
+    float fov = 0;
+    bool cameraOn(float f, Vec nose) { return fov = f, fix = nose, loose = false, cam = true; }
     void cameraAt(Vec a, Vec r) { camAt = a, camRot = r; }
+    void cameraTurn(Vec r) { camAt = at + fix, camRot = r; }
+    void cameraLoose() { loose = true; }
+    void lens(float f) { fov = f; }
+    void show(bool on) { shown = on; }
     void cameraOff(bool back) { cam = false, camOffs++, backs += back; }
     void say(const char* t) { said = t; }
     void physics(float dt) {
@@ -38,7 +48,7 @@ struct Run {
     World w;
     pilot::Pilot<World> p{w};
     pilot::Settings c;
-    pilot::Radio r{true, true, {}};
+    pilot::Radio r{true, true, false, {}};
     bool wanted = true;
     Run() { p.sit(); }
     void go(float s, float dt = 1 / 90.f) {
@@ -184,12 +194,108 @@ static void race() {
         t.r.armed = true, t.takeOff(0.6f), t.go(0.5f);
         CHECK(t.w.moves > 0, "armed: it flies");
         t.r.armed = false, t.w.moves = 0, t.go(0.5f);
-        CHECK(!t.w.moves, "disarmed in the air: the game holds it");
+        CHECK(t.w.moves == 1 && quad::length(t.w.v) == 0, "disarmed in the air: the game holds it");
     }
 }
 
+static void view() {
+    Run t;
+    t.takeOff(0.6f), t.go(1);
+    CHECK(!t.w.loose && !t.w.shown, "the camera is the game's to carry, the body not drawn");
+    t.c.hide = false, t.c.lens = 110, t.go(0.1f);
+    CHECK(t.w.shown && t.w.fov == 110, "both change in flight");
+    t.c.hide = true, t.go(0.1f), t.c.camera = false, t.go(0.1f);
+    CHECK(!t.w.cam && t.w.shown && t.w.backs == 1 && t.p.flying(), "the FPV camera off: the game's view, with the drone in it");
+    t.c.camera = true, t.go(0.1f);
+    CHECK(t.w.cam && !t.w.shown, "and on again");
+    t.r.sticks.pitch = 0.5f, t.go(0.2f), t.r.held = true, t.w.moves = 0, t.go(1);
+    CHECK(t.w.moves == 1 && quad::length(t.w.v) == 0 && near(t.w.rot.x, 0, 0.01f) && t.w.cam, "the menu open: it waits, level");
+    t.r.sticks.throttle = 0, t.go(0.1f), t.r.sticks.throttle = 0.6f, t.go(0.1f), t.r.held = false, t.go(0.5f);
+    CHECK(t.w.moves == 1 && t.p.hint() == pilot::Hint::THROTTLE_DOWN, "closed: not before the throttle was down");
+    t.takeOff(0.6f), t.go(0.5f);
+    CHECK(t.w.moves > 1, "then it flies");
+    t.w.camShown = false, t.w.plain = false, t.go(1);
+    CHECK(t.w.shown, "the game's results: the drone is drawn again");
+    Run u;
+    u.w.looseOnly = true, u.takeOff(0.6f), u.go(3);
+    CHECK(u.w.cam && u.w.loose && !u.w.shown, "a camera that can't be fixed is moved along instead");
+    Run n;
+    n.w.camBroken = true, n.takeOff(0.6f), n.go(4);
+    CHECK(!n.w.cam && n.w.shown && n.w.camOffs == 1, "one that never shows is given up once, the drone drawn");
+}
+
+static void menuTest() {
+    using namespace menu;
+    settings::Config c;
+    const settings::Config usual;
+    Menu m;
+    Input in;
+    in.time = 1 / 60.f, in.radio = true;
+    in.channels[2] = -1;
+    const auto press = [&](Move p) { in.press = p, m.frame(in, c), in.press = NOTHING, m.frame(in, c); };
+    const auto run = [&](float s) { for (float t = 0; t < s; t += in.time) m.frame(in, c); };
+    press(RIGHT);
+    CHECK(settings::preset(c) == 0, "closed: nothing");
+    m.open();
+    press(RIGHT);
+    CHECK(settings::preset(c) == 1, "the next preset");
+    press(LEFT), press(DOWN), press(RIGHT);
+    CHECK(c.fly.quad.roll.center == 80 && settings::preset(c) == -1, "one step makes them your own");
+    in.held = RIGHT, run(2), in.held = NOTHING, m.frame(in, c);
+    CHECK(c.fly.quad.roll.center > 200 && c.fly.quad.roll.center <= 500, "held, it runs on");
+    press(RESET);
+    CHECK(c.fly.quad.roll.center == 70, "Square: the default");
+    press(DOWN), press(DOWN);
+    for (int i = 0; i < 30; i++) press(RIGHT);
+    CHECK(near(c.fly.quad.roll.expo, 1, 1e-4f), "expo ends at 1");
+    for (int i = 0; i < 10; i++) press(LEFT);
+    CHECK(settings::number(c.fly.quad.roll.expo) == "0.5", "in whole steps");
+    // every row of every page takes every button, and stays within its limits
+    struct None { void rect(float, float, float, float, uint32_t) {} void text(const char* t, float, float, float, uint32_t, int) { empty += !t || !*t; } int empty = 0; } none;
+    settings::Config d;
+    for (int page = 0; page < 4; page++) for (int row = 0; row < 12; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
+        Menu o;
+        o.open(), o.go(page, 0);
+        for (int i = 0; i < row; i++) in.press = DOWN, o.frame(in, d);
+        for (int i = 0; i < 200; i++) in.press = k, o.frame(in, d), o.draw(none, d, in);
+        in.press = NOTHING;
+    }
+    CHECK(!none.empty, "every text is there");
+    CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.power >= 1.5f && d.fly.lens <= 130, "within limits");
+    // top speed goes by 5 km/h
+    m.go(1, 1), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
+    CHECK(std::lround(c.fly.quad.topSpeed * 3.6f) == 145, "145 km/h");
+    // a stick: pitch by moving CH4 down; yaw gets CH2
+    m.go(3, 1), press(OK), run(0.3f);
+    CHECK(m.binding(), "waits for the stick");
+    in.channels[3] = -0.9f, run(0.1f), in.channels[3] = 0;
+    CHECK(!m.binding() && c.at[1] == 3 && c.back[1] && c.at[3] == 1, "pitch on CH4 reversed, yaw on CH2");
+    CHECK(settings::channelsText(c.at) == "ARTE", "in the ini's letters");
+    int at[4] = {0, 1, 2, 3};
+    CHECK(settings::channelsFrom("ARTE", at) && at[1] == 3 && settings::channelsFrom("1 2 5 4", at) && at[2] == 4 && settings::channelsText(at) == "1 2 5 4" &&
+          !settings::channelsFrom("AETT", at) && !settings::channelsFrom("1 1 2 3", at) && !settings::channelsFrom("1 2 3 9", at), "read back");
+    press(OK), run(7);
+    CHECK(!m.binding() && c.at[1] == 3, "no stick moved: as it was");
+    // the arm switch, by its low end
+    m.go(3, 4), in.channels[5] = 1, press(OK), run(0.3f), in.channels[5] = -1, run(0.1f);
+    CHECK(c.arm == -6, "CH6 low");
+    // the pad: one button isn't enough
+    m.go(3, 5), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
+    CHECK(m.binding() && c.padMenu == usual.padMenu, "one alone isn't taken");
+    in.pad = 0x100, run(0.05f), in.pad = 0x102, run(0.05f), in.pad = 2, run(0.02f), in.pad = 0, run(0.1f);
+    CHECK(!m.binding() && c.padMenu == 0x102 && settings::padText(c.padMenu) == "L1 + Down", "L1 and down");
+    uint32_t mask = 0;
+    CHECK(settings::padFrom("l1 + down", mask) && mask == 0x102 && settings::padFrom("none", mask) && !mask && !settings::padFrom("R1", mask) &&
+          !settings::padFrom("R1 + Banana", mask) && !settings::padFrom("", mask), "read back");
+    // keys: the two swap rather than share one
+    m.go(3, 8), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
+    CHECK(c.key == 0x78 && c.menuKey == 0x76, "F9 for the radio: the menu gets F7");
+    press(BACK);
+    CHECK(!m.isOpen(), "Circle closes it");
+}
+
 int main() {
-    flight(), race();
+    flight(), race(), view(), menuTest();
     quad::Drone d;
     d.reset({}, 0);
     quad::Setup c;

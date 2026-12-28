@@ -15,11 +15,13 @@ struct Settings {
     float tilt = 25;     // the camera, degrees up
     float lens = 90;     // its field of view, degrees
     bool camera = true;  // false: the game's own view
+    bool hide = true;    // the drone isn't drawn while its camera shows
 };
 
 struct Radio {
     bool there = false;
     bool armed = true;  // the arm switch, when one is set
+    bool held = false;  // the menu is open: the drone waits
     quad::Sticks sticks;
 };
 
@@ -67,17 +69,23 @@ public:
         if (!on_) return;
         on_ = false;
         if (there && up_) g.point({0, 0, quad::angles(drone_.q).z});
-        dropCamera(plain_);
+        dropCamera(plain_, there);
     }
 
 private:
     static constexpr float kHidden = -50, kIntro = 3, kJump = 5;
+    static constexpr Vec kNose{0, 0.18f, 0.05f};  // the camera's place on the drone
 
     void start(Vec at, bool plain, const Settings& c) {
         on_ = true, yielded_ = false, plain_ = plain;
         wait(at);
-        cam_ = c.camera && g.cameraOn(c.lens);
-        camSeen_ = false, camAge_ = camAway_ = 0;
+        refused_ = false;
+        if (c.camera) raise(c);
+    }
+
+    void raise(const Settings& c) {
+        cam_ = g.cameraOn(c.lens, kNose), refused_ = !cam_;
+        lens_ = c.lens, fixed_ = true, camSeen_ = false, camAge_ = camAway_ = 0;
     }
 
     // The game holds the drone, until the throttle has been down once and comes up.
@@ -93,9 +101,14 @@ private:
         if (step > kJump + 3 * told_ * longest) wait(at);  // set back to the start: the pilot begins again
         const float throttle = r.sticks.throttle;
         if (throttle < 0.05f) low_ = true;
-        if (up_ && !r.armed) up_ = false, low_ = false;
+        if (up_ && (!r.armed || r.held)) {  // the game holds it there, level
+            g.point({0, 0, quad::angles(drone_.q).z}), g.move({});
+            up_ = low_ = false;
+        }
+        if (r.held) low_ = false;
         if (!up_) {
             hint_ = !low_ ? Hint::THROTTLE_DOWN : !r.armed ? Hint::ARM : Hint::READY;
+            if (r.held) hint_ = Hint::NONE;
             if (low_ && r.armed && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
         }
         if (up_) {
@@ -111,6 +124,9 @@ private:
             told_ = 0;
         }
         last_ = at;
+        // the menu can switch the camera off and on
+        if (cam_ && !c.camera) dropCamera(true, true);
+        if (!cam_ && c.camera && !refused_) raise(c);
         if (cam_) look(c, time);
     }
 
@@ -147,28 +163,40 @@ private:
             camAway_ = ours ? 0 : camAway_ + time;
             camSeen_ = camSeen_ || ours;
             if (camAway_ > 0.4f && camSeen_) {
-                g.cameraOff(false), cam_ = false;
+                dropCamera(false, true);
                 yielded_ = true;
                 return stop(true);
             }
-            if (camAway_ > 1) {
+            if (camAway_ > 0.5f && !camSeen_ && fixed_) {
+                g.say("the camera can't be fixed to the drone here: it is moved along with it");
+                g.cameraLoose(), fixed_ = false, camAway_ = 0;
+            } else if (camAway_ > 1) {
+                refused_ = true;
                 g.say("the game doesn't show the drone's camera: its own view stays");
-                return dropCamera(plain_);
+                return dropCamera(plain_, true);
             }
         }
-        eye_ = drone_.at + quad::forward(drone_.q) * 0.18f + quad::up(drone_.q) * 0.05f;
-        g.cameraAt(eye_, quad::angles(drone_.q * quad::turn({c.tilt * quad::kRad, 0, 0})));
+        if (c.lens != lens_) g.lens(c.lens), lens_ = c.lens;
+        // Not drawn: at speed or in a fast spin the picture can be a frame off the drone, and its body would come into it.
+        if (c.hide != hidden_) g.show(!c.hide), hidden_ = c.hide;
+        // Fixed to the drone, the game carries the camera along after it has moved the drone. Only its turn is given here.
+        eye_ = drone_.at + quad::forward(drone_.q) * kNose.y + quad::up(drone_.q) * kNose.z;
+        const Vec turned = quad::angles(drone_.q * quad::turn({c.tilt * quad::kRad, 0, 0}));
+        if (fixed_) g.cameraTurn(turned);
+        else g.cameraAt(eye_, turned);
     }
-    void dropCamera(bool back) {
+    void dropCamera(bool back, bool there) {
         if (cam_) g.cameraOff(back);
-        cam_ = false;
+        if (hidden_ && there) g.show(true);
+        cam_ = hidden_ = false;
     }
 
     Game& g;
     quad::Drone drone_;
     bool on_ = false, yielded_ = false, plain_ = true;
     bool up_ = false, low_ = false, moved_ = false;  // flown from here; throttle seen down; has left its place
-    bool cam_ = false, camSeen_ = false;
+    bool cam_ = false, camSeen_ = false, fixed_ = false, refused_ = false, hidden_ = false;
+    float lens_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
     Vec last_, from_, bias_, eye_;
     Hint hint_ = Hint::NONE;
