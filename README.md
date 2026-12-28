@@ -1,95 +1,130 @@
-# ViceDrone
+# Vice FPV
 
-Fly GTA VI's own drone races with an FPV radio, in acro, or launch the same drone anywhere in free roam. Made for a RadioMaster Pocket; any EdgeTX or OpenTX radio in USB
-joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://github.com/0x000NULL/vicehook) 0.24.0 or newer.
+Fly an FPV drone in GTA VI with your own radio. Vice FPV gives the drone from the game's **drone races** real acro controls and a
+tilted FPV camera, and lets you **launch it anywhere** in free roam. It's for story mode on PC and runs on
+[ViceHook](https://github.com/0x000NULL/vicehook).
 
-The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
-(rates, thrust, gravity, drag) and puts a tilted camera on its nose.
+<p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
+
+I fly with a RadioMaster Pocket, and the game's drone races didn't feel like a drone at all. So I made this. **It's not perfect,
+and it's still GTA physics**: the drone, the collisions and the world are the game's, so don't expect a simulator like Liftoff or
+Velocidrone. What I went for is the smoothest flight with the least impact on performance, and for me that's what this is.
+
+- **Smooth:** the view turns on every single frame the game draws, also on the ones the game doesn't let mods into.
+- **Light:** about 0.1 to 0.2 ms a frame in my test flights, and next to nothing while you aren't flying.
+- **Stays out of the way:** no radio plugged in, nothing changes. The races, gates, clock and results are the game's own.
+
+## What's in it
+
+<p align="center"><img src="docs/media/alley.webp" width="800" alt="Gameplay: the FPV view through a cement works, between silos and steel, then out over the yard in a roll"></p>
+
+- **Your radio, in acro:** roll, pitch, throttle and yaw over USB, with Betaflight's default rates (Actual, 70 670 0)
+- **Drone races** with the radio, or **Launch drone** from where you stand, anywhere in free roam
+- **FPV camera** with your own tilt and field of view, a center cross, and the drone's body shown or hidden
+- **One flight that feels right:** 7 to 1 thrust to weight, up to 140 km/h, with gravity, momentum and drag. No tuning needed
+- **A menu in the game** for the camera and the controls, with your sticks and channels moving live
+- **Bind the radio's buttons** to launch the drone and to switch the view
+
+## Requirements
+
+- GTA VI (PC build 1.0.2.1), story mode, under a runner that ViceHook supports. Tested on Tequila 0.7.2.
+- [ViceHook](https://github.com/0x000NULL/vicehook/releases) **0.24.0 or newer**.
+- **A radio with EdgeTX or OpenTX in USB joystick mode.** Tested with a RadioMaster Pocket; others should work, but nobody has tried
+  one yet. You can't fly it with a gamepad or a keyboard.
+- A gamepad or F9 for the menu.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.13.4.zip`.
-   By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
-2. Plug the radio in and pick **USB Joystick (HID)** on it.
-3. Start a drone race. When the view is the drone's: throttle down, then up.
+Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases), then in ViceHook's folder:
 
-`install.bat -RemoveMod vicedrone` takes it out again.
+```
+install.bat -Mod path\to\ViceFPV-0.14.0.zip
+```
+
+Or by hand: copy `asi\ViceFPV.asi` from the zip into the mods folder, the one with `ViceHook.dll` in it.
+`install.bat -RemoveMod vicefpv` takes it out again.
+
+## First flight
+
+1. Plug the radio in and pick **USB Joystick (HID)** on it.
+2. Start a drone race. Or, on foot, hold **R1 + D-pad down** for half a second and pick **Launch drone**.
+3. **Throttle all the way down, then up.** Now you're flying.
+
+It's acro: the drone holds its angle until you correct it. **Stop drone** in the menu puts you back where you launched. Your
+character isn't seen and can't be hurt meanwhile.
 
 ## Controls
 
-| Radio | |
+| Radio, pad or keyboard | |
 |---|---|
 | CH1, CH2, CH3, CH4 | Roll, pitch, throttle, yaw (AETR) |
-| R1 + D-pad down on the pad (R1 first), held half a second, or F9 | The menu. The drone waits meanwhile. F9 only works in the drone |
-| F7 on the keyboard | The radio, or the game's own controls. Only while you are in the drone |
-| Circle and Square on the radio | Nothing until you bind them: see below |
+| R1 + D-pad down on the pad (R1 first), held half a second | The menu. The drone waits meanwhile |
+| F9 | The menu, in the drone only |
+| F7 | Switch between the radio and the game's own controls, in the drone only |
+| Circle and Square on the radio | Nothing until you bind them |
 
-Your pad's buttons still work, for restarting or leaving a race. Without a radio the races are as they always were.
+Your pad still works for restarting or leaving a race.
 
-## Outside the races
-
-On foot, open the menu and pick **Launch drone**. You fly from where you stand, and **Stop drone** puts you back there. Your character isn't
-seen and can't be hurt meanwhile, and the drone is taken away again.
-
-On the Controls page, **Circle, radio** and **Square, radio** each take a button or switch of the radio (Cross, then press or flip it):
+On the menu's Controls page, **Circle, radio** and **Square, radio** each take a button or switch of the radio (Cross, then press or
+flip it):
 
 | | In a race | Out of a race |
 |---|---|---|
 | Circle | The game's Circle | Launches the drone, and stops it |
-| Square | The game's Square | In the drone: FPV or the game's view. Otherwise nothing |
+| Square | The game's Square | In the drone: FPV or the game's view |
 
-For the race buttons, Tequila's `bindings.ini` should have `B = 0x7C` and `X = 0x7D`: keys F13 and F14, which ViceDrone presses while the
-game's window is in front. Without those lines it sets the game's controls itself, which may not reach every screen. The buttons are also
-the game's for eight seconds after a race, and while one of its own cameras shows, for the results.
-
-## The flight
-
-One drone: 7 to 1 thrust to weight, 140 km/h flat out, Betaflight's default rates (Actual, 70 670 0) in acro, with real gravity, momentum
-and drag. It is the flight of 0.2.0, and no setting changes it.
+**On Tequila, if the race's own screens don't take them:** put `B = 0x7C` and `X = 0x7D` into Tequila's `bindings.ini`. Those are the
+keys F13 and F14, which Vice FPV presses for you. This is optional, and your pad always works there.
 
 ## Settings
 
-The menu looks and works like ViceUnleashed's. It has two pages, and what you change counts at once:
-
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
-- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle and Square, and the buttons
-  and keys for the menu and for switching the radio off and on.
+- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle and Square, and the
+  buttons and keys for the menu and for switching the radio off and on.
 
-D-pad or arrow keys move and change, Cross or Enter opens and chooses, Circle or Esc goes back and closes, Square or Delete puts a
-row back to its default. L1/R1 or Page Up/Down go straight to the next page. After closing, the throttle has to come down once
-before you fly on.
+What you change counts at once. After closing the menu, the throttle has to come down once before you fly on. It's all kept in
+`ViceFPV.ini` beside the `.asi`, which is read again at the next flight when it has changed, without a restart.
 
-It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it is read again at the next race when it has changed.
+## Known limits
 
-## What it costs, and other mods
+- **It's GTA physics.** Hitting things, sliding along walls and landing are the game's. The game also tries to turn a drone that leans far
+  back level; Vice FPV works against that, but you can still feel a small bump when you're almost exactly upside down.
+- **One drone, one set of rates.** I tried more drones and a full motor simulation, and they all flew worse.
+- **The radio's Circle and Square in a race** may not reach every screen of the game (see Controls).
+- **Smooth view in game build 1.0.2.1 only.** In another build it still flies, with small steps in the view.
+- **Your frame rate is still the game's.** A race's first seconds can hitch while the runner builds shaders, with or without this mod.
+- **On foot, your runner may take the radio for a gamepad** and move your character. Plug it in when you want to fly.
 
-- **Outside the drone:** two natives, twice a second, and a look at the pad and the radio thirty times a second. No drawing. A short-lived
-  thread looks for the radio, every five seconds and only when Circle is bound to it or the menu is open.
-- **In flight:** about ten natives a frame and a few microseconds of sums. The menu is only drawn while it is open. After each race
-  `ViceHook.log` says how smooth it ran and what this mod took.
-- The game doesn't let mods into every frame. So the view is turned on in every frame it draws, through one call of the game's camera that
-  ViceDrone leads through itself from the first drone race on. Other mods' hooks there (ViceUnleashed's) go on working. Nothing else is hooked.
-- **ViceUnleashed:** it takes the race's drone (`dzy200`) for a helicopter, so its air camera is on in the races. That camera only
-  moves the game's own view, and ViceDrone shows one of its own, so it stands aside. With F7 or `fpv=0` it is back. Its menu stays on R1 + D-pad up.
-- **Vice Wheelie, ViceCircuit, Menyoo DX12 and the worldsmith trainer** have R1 + D-pad down as well. With one of those installed, pick other
-  buttons on the Controls page. ViceMenu, ViceShift and Vice Drift Cam are on R1 + D-pad right, ViceUnleashed on R1 + D-pad up.
-- **Other FPV mods** (Grand Theft Drone VI, LeonidaFPV, Vice City FPV) take the same drone. Use one at a time.
+## Other mods
+
+- **Other FPV mods** take the same drone. Use one at a time.
+- **ViceUnleashed** runs beside it: its menu is on R1 + D-pad up. Its air camera stands aside while you look through the FPV camera.
+- **Vice Wheelie, ViceCircuit, Menyoo DX12 and the worldsmith trainer** use R1 + D-pad down as well. With one of those, pick other
+  buttons on the Controls page.
 
 ## If something's off
 
-`ViceHook.log` has lines that begin with `ViceDrone.asi`.
+`ViceHook.log` in the mods folder has lines that begin with `ViceFPV.asi`.
 
 | You see | Try |
 |---|---|
 | *FPV: no radio* | Pick USB Joystick on the radio. The log says which USB id it looked for |
-| A stick does the wrong thing | `channels` and `reverse` in the ini |
-| It never arms | Throttle all the way down. Then up |
-| The radio moves your character on foot | Your runner takes it for a pad. That is so without this mod too: plug it in for the races only |
+| A stick does the wrong thing | Set it on the menu's Controls page |
+| It doesn't take off | Throttle all the way down. Then up |
+| The drone twitches, or two cameras fight | Another FPV mod is still installed. Take it out |
 
-## Building
+## Help wanted
 
-`scripts/build.sh` on Linux or WSL (g++, MinGW-w64, zip, and Wine for the last test). `plugin/quad.h` is the flight,
-`plugin/pilot.h` when it flies and when it lets go, `plugin/radio.h` the radio, `plugin/ViceDrone.cpp` the rest.
+This is a young mod, tested on one PC with one radio. **Testers are very welcome**, most of all with other radios:
+[open an issue](../../issues/new/choose) with your radio, your runner and the `ViceFPV.asi` lines from `ViceHook.log`. A short clip says
+the most. Pull requests of any size are welcome too, see [CONTRIBUTING.md](CONTRIBUTING.md).
 
-MIT, see [LICENSE](LICENSE). What was learned from whom is in [NOTICE.md](NOTICE.md). A fan-made mod, not made by, endorsed by
-or affiliated with Rockstar Games or Take-Two Interactive.
+## Building from source
+
+`scripts/build.sh` on Linux or WSL, with g++, MinGW-w64, zip, and Wine for the last test. [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md)
+says how it works. The history is in [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+MIT, see [LICENSE](LICENSE). What was learned from whom is in [NOTICE.md](NOTICE.md). Built on ViceHook by Ethan Aldrich. A fan-made mod,
+not made by, endorsed by or affiliated with Rockstar Games or Take-Two Interactive.

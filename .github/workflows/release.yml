@@ -1,0 +1,47 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:  # the Actions tab's "Run workflow": makes the tag for plugin/version.h's version
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q g++-mingw-w64-x86-64 binutils-mingw-w64-x86-64 zip wine
+      - name: Build and test
+        run: scripts/build.sh
+      - name: The version, and the tag matches it
+        id: version
+        run: |
+          part() { sed -n "s/^#define VD_VERSION_$1 //p" plugin/version.h; }
+          v=$(part MAJOR).$(part MINOR).$(part PATCH)
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "v$v" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME, version.h $v"; exit 1; }
+          fi
+          echo "v=$v" >> "$GITHUB_OUTPUT"
+      - name: Release notes from CHANGELOG.md
+        run: |
+          v=${{ steps.version.outputs.v }}
+          awk -v v="$v" '$0 ~ "^## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > build/notes.md
+          {
+            echo
+            echo "**Install:** close the game, then \`install.bat -Mod ViceFPV-$v.zip\` from ViceHook's folder."
+            echo "Or by hand: \`asi\\ViceFPV.asi\` into the mods folder beside \`ViceHook.dll\`."
+            echo "Needs ViceHook 0.24.0 or newer, and a radio in USB joystick mode."
+          } >> build/notes.md
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=${{ steps.version.outputs.v }}
+          gh release create "v$v" "dist/ViceFPV-$v.zip" "dist/ViceFPV-$v.zip.sha256" \
+            --target "$GITHUB_SHA" --title "Vice FPV $v" --notes-file build/notes.md

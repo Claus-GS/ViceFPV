@@ -1,0 +1,24 @@
+name: Test report or idea
+description: How it flies for you, what could be better, or something to add
+labels: [feedback]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for testing. Reports that a radio works are as welcome as reports that it doesn't.
+  - type: textarea
+    id: what
+    attributes:
+      label: What you flew and how it felt, or your idea
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Your setup
+      placeholder: Vice FPV 0.14.0, ViceHook 0.24.0, Tequila 0.7.2, RadioMaster Pocket
+  - type: textarea
+    id: log
+    attributes:
+      label: ViceHook.log lines (optional)
+      description: The ViceFPV.asi lines.
+      render: text

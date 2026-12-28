@@ -1,5 +1,5 @@
 // The settings menu: its pages, what the buttons do in it, and what panel.h draws of it. Nothing of the game or of Windows in it.
-// Changes count at once. ViceDrone.cpp writes them to the ini when the menu closes.
+// Changes count at once. ViceFPV.cpp writes them to the ini when the menu closes.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -70,7 +70,7 @@ public:
         look.prompts = in.prompts;
         std::vector<panel::Row> shown;
         if (page_ == kHome) {
-            look.title = "ViceDrone";
+            look.title = "Vice FPV";
             look.status = in.radio ? std::string(in.launch == 1 ? "Radio connected" : "Radio connected, the drone waits") : std::string(in.missing);
             look.statusColor = in.radio ? panel::kGood : panel::kWarn;
             const std::string values[kPages] = {c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};

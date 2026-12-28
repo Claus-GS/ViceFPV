@@ -1,4 +1,4 @@
-// The real ViceDrone.asi, loaded beside the stand-ins: on foot, in a car, in the race's drone with and without a radio.
+// The real ViceFPV.asi, loaded beside the stand-ins: on foot, in a car, in the race's drone with and without a radio.
 #include <windows.h>
 
 #include <cmath>
@@ -67,7 +67,7 @@ static void hold(uint16_t pad, int n);
 static std::string ini(const wchar_t* section, const wchar_t* key) {
     char t[64];
     wchar_t w[64];
-    GetPrivateProfileStringW(section, key, L"?", w, 64, L".\\ViceDrone.ini");
+    GetPrivateProfileStringW(section, key, L"?", w, 64, L".\\ViceFPV.ini");
     for (int i = 0; i < 64; i++) t[i] = char(w[i]);
     return t;
 }
@@ -97,17 +97,17 @@ int main(int argc, char** argv) {
     const bool first = argc > 1 && !strcmp(argv[1], "other-first"), last = argc > 1 && !strcmp(argv[1], "other-last");
     setvbuf(stdout, nullptr, _IONBF, 0);
     // an ini that began in 0.1.0 and went through 0.3.0 to 0.5.0, as the first player's did
-    DeleteFileW(L"ViceDrone.ini"), DeleteFileW(L"ViceDrone-flight.csv");
-    WritePrivateProfileStringW(L"drone", L"weight", L"85", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"drone", L"thrust", L"663", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"drone", L"flight", L"simulated", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"tune", L"roll", L"75 134 50", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"rates", L"roll", L"300 1500 0.9", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"radio", L"arm_channel", L"6", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"direct", L"power", L"15", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceDrone.ini");
+    DeleteFileW(L"ViceFPV.ini"), DeleteFileW(L"ViceFPV-flight.csv");
+    WritePrivateProfileStringW(L"drone", L"weight", L"85", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"drone", L"thrust", L"663", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"drone", L"flight", L"simulated", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"tune", L"roll", L"75 134 50", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"rates", L"roll", L"300 1500 0.9", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"radio", L"arm_channel", L"6", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"direct", L"power", L"15", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceFPV.ini");
     const HMODULE vh = LoadLibraryW(L"ViceHook.dll");
     S = reinterpret_cast<State* (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "state")))();
     g_tick = reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "tick")));
@@ -117,17 +117,17 @@ int main(int argc, char** argv) {
     if (first) otherMod();
     uint8_t call[8];
     memcpy(call, S->game + kCall, 8);
-    const HMODULE asi = LoadLibraryW(L"ViceDrone.asi");
+    const HMODULE asi = LoadLibraryW(L"ViceFPV.asi");
     CHECK(asi != nullptr, "the plugin loads");
     if (!asi) return 1;
 
     g_tick();
-    CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
+    CHECK(GetFileAttributesW(L"ViceFPV.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
     CHECK(ini(L"camera", L"tilt") == "35" && ini(L"radio", L"channels") == "AETR", "an older file keeps its camera and channels");
     for (const wchar_t* section : {L"rates", L"drone", L"direct", L"tune"}) for (const wchar_t* key : {L"roll", L"power", L"weight", L"flight", L"turn"})
         CHECK(ini(section, key) == "?", "the lines of rates and drones are gone");
     CHECK(ini(L"radio", L"arm_channel") == "?", "and the arm switch's");
-    CHECK(S->textures == 7 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
+    CHECK(S->textures == 7 && S->fonts == 3 && GetFileAttributesW(L"ViceFPV\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
     const auto second = [] {  // the natives called in about a second of the game's sleep and wake
         S->natives = 0;
         const ULONGLONG end = GetTickCount64() + 1000;
@@ -249,8 +249,8 @@ int main(int argc, char** argv) {
     Sleep(20);
     S->rects = 0, frames(1);
     CHECK(!S->rects, "no cross out of the drone");
-    WritePrivateProfileStringW(L"camera", L"cross", L"0", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"radio", L"channels", L"TAER", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"camera", L"cross", L"0", L".\\ViceFPV.ini");
+    WritePrivateProfileStringW(L"radio", L"channels", L"TAER", L".\\ViceFPV.ini");
     S->seat = 200, Sleep(520), frames(1), Sleep(100), frames(2), memset(g_ch, 0, 16), g_ch[1] = g_ch[2] = g_ch[3] = 1024, frames(5), g_ch[0] = 1300, S->moves = 0, frames(20);
     CHECK(S->moves > 10, "another channel order, read without a restart");
     S->rects = 0, frames(5);
@@ -299,18 +299,18 @@ int main(int argc, char** argv) {
     const auto isDown = [](int vk) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); return (GetAsyncKeyState(vk) & 0x8000) != 0; };
     const bool front = GetForegroundWindow() == window;  // (a Wine without a display gives none, unless its driver is "null")
     printf("  window in front: %d%s\n", front, front ? "" : ": the keys aren't tested");
-    CHECK(GetFileAttributesW(L"ViceDrone-flight.csv") == INVALID_FILE_ATTRIBUTES, "no flight is recorded unasked");
-    WritePrivateProfileStringW(L"debug", L"record", L"1", L".\\ViceDrone.ini");
+    CHECK(GetFileAttributesW(L"ViceFPV-flight.csv") == INVALID_FILE_ATTRIBUTES, "no flight is recorded unasked");
+    WritePrivateProfileStringW(L"debug", L"record", L"1", L".\\ViceFPV.ini");
     press(1), g_ch[0] = 0, settle(5), g_ch[0] = 1500, settle(40), press(1), Sleep(600), settle(5), g_ch[0] = 0;
     {
-        FILE* f = fopen("ViceDrone-flight.csv", "r");
+        FILE* f = fopen("ViceFPV-flight.csv", "r");
         char line[500];
         int lines = 0, commas = 0, first = 0;
         while (f && fgets(line, sizeof(line), f)) { commas = 0; for (char* p = line; *p; p++) commas += *p == ','; if (!lines++) first = commas; }
         if (f) fclose(f);
         CHECK(lines > 20 && commas == first && commas == 24, "asked for, it is");
     }
-    WritePrivateProfileStringW(L"debug", L"record", nullptr, L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"debug", L"record", nullptr, L".\\ViceFPV.ini");
     S->spawns = 3;
     S->seat = 200, S->at[2] = 30, Sleep(510), settle(5);
     g_buttons = 1, frames(8);

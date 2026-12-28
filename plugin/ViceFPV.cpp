@@ -1,4 +1,4 @@
-// ViceDrone.asi: the game's own drone races, flown like an FPV drone with a radio. For GTA VI under ViceHook.
+// ViceFPV.asi: the game's own drone races, flown like an FPV drone with a radio. For GTA VI under ViceHook.
 //
 // Out of the race's drone it only looks, thirty times a second, whether the pad's or the radio's button for the menu or for
 // a drone of the player's own is pressed, and twice a second what the player sits in. In it, it opens the radio
@@ -75,7 +75,7 @@ eachframe::Host g_host;
 HMODULE g_module;
 
 void log(const char* fmt, ...) {
-    char line[400] = "ViceDrone.asi: ";
+    char line[400] = "ViceFPV.asi: ";
     const size_t n = strlen(line);
     va_list ap;
     va_start(ap, fmt);
@@ -168,10 +168,10 @@ struct Game {
     void say(const char* text) { log("%s", text); }
 };
 
-// ---- ViceDrone.ini, beside the .asi. Read each time the player sits down in the drone --------------------------------
+// ---- ViceFPV.ini, beside the .asi. Read each time the player sits down in the drone --------------------------------
 
 const char kDefaults[] =
-    "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad down held, or F9 in the drone) changes\r\n"
+    "; ViceFPV: the drone races with an FPV radio. The menu (R1 and D-pad down held, or F9 in the drone) changes\r\n"
     "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
@@ -219,7 +219,7 @@ void findIni() {
     if (*temp && !_wcsnicmp(g_ini, temp, wcslen(temp))) GetModuleFileNameW(GetModuleHandleW(L"ViceHook.dll"), g_ini, MAX_PATH);
     wchar_t* slash = wcsrchr(g_ini, L'\\');
     if (!slash || slash - g_ini > MAX_PATH - 16) return void(*g_ini = 0);
-    wcscpy(slash + 1, L"ViceDrone.ini");
+    wcscpy(slash + 1, L"ViceFPV.ini");
     const HANDLE f = CreateFileW(g_ini, GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
     if (f == INVALID_HANDLE_VALUE) return;  // (it is there already)
     DWORD n;
@@ -290,10 +290,10 @@ void upgrade() {
 
 // ---- the menu's pictures and letters ---------------------------------------------------------------------------------
 
-// ViceHook wants files. They are in the .asi, and are put into the folder ViceDrone beside the ini.
+// ViceHook wants files. They are in the .asi, and are put into the folder ViceFPV beside the ini.
 constexpr const char* kFiles[] = {"banner.png", "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png", "icon-drone.png", "icon-drone-on.png",
                                   "BarlowSemiCondensed-SemiBold.ttf", "BarlowSemiCondensed-Medium.ttf", "Yellowtail-Regular.ttf",
-                                  "Barlow-OFL.txt", "Yellowtail-LICENSE.txt"};  // (numbered from 101 in ViceDrone.rc, in this order)
+                                  "Barlow-OFL.txt", "Yellowtail-LICENSE.txt"};  // (numbered from 101 in ViceFPV.rc, in this order)
 constexpr int kPictures = 7;
 int g_picture[kPictures];
 int g_font[panel::kFonts];
@@ -354,7 +354,7 @@ void writeIni(const Config& was, const Config& now) {
         const auto wide = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };  // (plain letters only)
         (WritePrivateProfileStringW(wide(section).c_str(), wide(key).c_str(), wide(t).c_str(), g_ini) ? wrote : failed)++;
     });
-    if (failed) log("ViceDrone.ini can't be written: the changes last until the game closes");
+    if (failed) log("ViceFPV.ini can't be written: the changes last until the game closes");
     else if (wrote) log("%d settings saved", wrote);
 }
 
@@ -450,7 +450,7 @@ void lookAtWindow();
 void openMenu() {
     lookAtWindow();
     g_menu.open(), g_padFree = false, g_onKeys = !g_padWas;
-    if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceDrone's menu", kKeyboard | kPadNav);
+    if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceFPV's menu", kKeyboard | kPadNav);
 }
 void save() {
     writeIni(g_saved, g_config);
@@ -484,7 +484,7 @@ void controls(float time, bool flying) {
         return;
     }
     if (!g_owner) pBlock(kKeyboard | kPadNav);
-    if (pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF30F);  // L1, R1 and Square too, where ViceHook can
+    if (pHoldPad) pHoldPad(g_module, "ViceFPV", 0xF30F);  // L1, R1 and Square too, where ViceHook can
     menu::Input in;
     if (!pad) g_padFree = true;
     if (key || pad) g_onKeys = key != 0;
@@ -797,7 +797,7 @@ int launchRow() { return g_own.on ? 2 : g_game.drone.valid() ? 0 : 1; }
 // ---- the flight recorder -----------------------------------------------------------------------------------------------
 
 // For finding out what the game does to the drone. Only with [debug] record=1 in the ini: every frame flown, what it was
-// told and what the game made of it, in ViceDrone-flight.csv beside the ini. It changes nothing in the flight.
+// told and what the game made of it, in ViceFPV-flight.csv beside the ini. It changes nothing in the flight.
 struct Recorder {
     struct Row { float time, length, throttle, height, speed, upright; int passed, hits; bool touched; Vec at, turned, told, extra, points; };
     static constexpr size_t kMost = 36000;  // ten minutes at 60 frames a second
@@ -832,7 +832,7 @@ struct Recorder {
         lstrcpynW(path, g_ini, MAX_PATH);
         wchar_t* const slash = wcsrchr(path, L'\\');
         if (!slash || slash - path > MAX_PATH - 24) return;
-        lstrcpyW(slash + 1, L"ViceDrone-flight.csv");
+        lstrcpyW(slash + 1, L"ViceFPV-flight.csv");
         const HANDLE f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, fresh ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
         if (f == INVALID_HANDLE_VALUE) return;
         std::string text;
@@ -965,7 +965,7 @@ DWORD tick() {
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
-    if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF0000);  // both triggers, both sticks
+    if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceFPV", 0xF0000);  // both triggers, both sticks
     if (g_config.fly.cross && g_pilot.showing()) cross();
     if (!g_menu.isOpen()) hint(g_pilot.hint());
     g_cost.frame(from, g_pilot.moving());

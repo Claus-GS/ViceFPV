@@ -1,0 +1,30 @@
+name: Something's wrong
+description: The mod doesn't work as it should
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what you expected
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Vice FPV, ViceHook, and your runner with its version
+      placeholder: Vice FPV 0.14.0, ViceHook 0.24.0, Tequila 0.7.2
+    validations:
+      required: true
+  - type: input
+    id: radio
+    attributes:
+      label: Radio
+      placeholder: RadioMaster Pocket, EdgeTX 2.11
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: ViceHook.log
+      description: The lines with "ViceFPV.asi" in them (ViceHook.log is in the mods folder)
+      render: text

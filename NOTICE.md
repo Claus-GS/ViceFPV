@@ -1,6 +1,6 @@
 # Where things come from
 
-The code is ViceDrone's own (MIT). These facts come from others; none of their code is here:
+The code is ViceFPV's own (MIT). These facts come from others; none of their code is here:
 
 - [LeonidaFPV](https://github.com/0x-denzel/LeonidaFPV) and Vice City FPV by bwcon (both GPL-3.0): the player sits in the race's
   drone, its model is `dzy200`, and it waits far under the map until a race is set up.

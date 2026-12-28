@@ -1,5 +1,5 @@
 // Who flies the race's drone, and when. The race stays the game's: its gates, clock, crashes and results. This only
-// gives the drone its speed and the way it points, and puts a camera on its nose. GAME is the game as ViceDrone.cpp
+// gives the drone its speed and the way it points, and puts a camera on its nose. GAME is the game as ViceFPV.cpp
 // reaches it, or the stand-in of plugin/test/pilot_test.cpp.
 #pragma once
 #include <cstdint>
