@@ -67,15 +67,11 @@ struct Sticks {
     float throttle = 0;                  // 0 to 1
 };
 
+// The one drone there is: 0.2.0's. Nothing outside changes it.
 struct Setup {
     Rate roll, pitch, yaw;
-    float power = 7;              // the most thrust over the weight
-    float quick = 140 / 3.6f;     // m/s, level and flat out
-    float turnLag = 25;           // ms until two thirds of the turn asked for is there
-    float pushLag = 35;           // ms, the same for the thrust
-    float gravity = 1;
-    bool angle = false;           // self-levelling
-    float angleMost = 55;         // degrees, in angle mode
+    float power = 7;           // the most thrust over the weight
+    float quick = 140 / 3.6f;  // m/s, level and flat out
 };
 
 // It turns as the sticks say and pushes as the throttle says. pilot_test.cpp holds it to the flight of 0.2.0.
@@ -90,9 +86,9 @@ public:
 
     void step(const Sticks& s, const Setup& c, float time) {
         if (!(time > 0)) return;
-        constexpr float kStep = 0.004f;
+        constexpr float kStep = 0.004f, kTurnLag = 0.025f, kMotorLag = 0.035f;
         const int n = std::max(1, int(std::ceil(time / kStep)));
-        const float dt = time / float(n), g = kG * c.gravity;
+        const float dt = time / float(n);
         // More thrust per bit of stick the higher it is, as props do; a little at zero keeps it steerable (air mode).
         const float t = std::clamp(s.throttle, 0.f, 1.f);
         const float push = kG * c.power * (0.01f + 0.99f * t * (0.35f + 0.65f * t));
@@ -100,15 +96,10 @@ public:
         const float drag = kG * std::sqrt(std::max(c.power * c.power - 1, 0.1f)) / (c.quick * c.quick);
         for (int i = 0; i < n; i++) {
             Vec want{-rate(s.pitch, c.pitch), rate(s.roll, c.roll), -rate(s.yaw, c.yaw)};
-            if (c.angle) {
-                const Vec now = angles(q);
-                want.x = std::clamp((-s.pitch * c.angleMost * kRad - now.x) * 9, -12.f, 12.f);
-                want.y = std::clamp((s.roll * c.angleMost * kRad - now.y) * 9, -12.f, 12.f);
-            }
-            spin_ = spin_ + (want - spin_) * (1 - std::exp(-dt * 1000 / c.turnLag));
-            thrust_ += (push - thrust_) * (1 - std::exp(-dt * 1000 / c.pushLag));
+            spin_ = spin_ + (want - spin_) * (1 - std::exp(-dt / kTurnLag));
+            thrust_ += (push - thrust_) * (1 - std::exp(-dt / kMotorLag));
             q = unit(q * turn(spin_ * dt));
-            const Vec a = up(q) * thrust_ - Vec{0, 0, g} - speed * (drag * length(speed));
+            const Vec a = up(q) * thrust_ - Vec{0, 0, kG} - speed * (drag * length(speed));
             speed = speed + a * dt;
             at = at + speed * dt;
         }

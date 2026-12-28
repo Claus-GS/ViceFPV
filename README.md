@@ -6,11 +6,9 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-The flight is 0.2.0's.
-
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.10.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.11.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -29,36 +27,15 @@ Your pad's buttons still work, for restarting or leaving a race. Without a radio
 
 ## The flight
 
-It turns as your rates say and pushes as the throttle says, with real gravity, momentum and drag.
-
-The menu's Drone page has these, all flown by the same sums with other numbers. Your rates stay yours.
-
-| | Weight | Thrust to weight | Top speed | After |
-|---|---|---|---|---|
-| Original | | 7 | 140 km/h | ViceDrone 0.2.0 |
-| KayouMini 2.5" | 85 g | 7.8 | 110 km/h * | [its page](https://kayou-frames.com/en/kayoumini-2-5.html) |
-| Kayouflip 5" | 715 g * | 9.4 * | 175 km/h * | [its page](https://kayou-frames.com/en/kayouflip-5.html): 650 to 800 g |
-| Kayoudur 5" | 760 g * | 8.8 * | 155 km/h * | [its page](https://kayou-frames.com/en/kayoudur-5.html): 650 to 800 g |
-| Kayouloin 7" | 1190 g * | 6.4 * | 140 km/h * | [its page](https://kayou-frames.com/en/kayouloin-7.html), [a build of 660 g without battery](https://rotorbuilds.com/build/30610) |
-| Tiny whoop 65 mm | 35 g * | 5.2 | 55 km/h * | [BETAFPV Meteor65 Pro II](https://betafpv.com/collections/meteor-whoops/products/meteor65-pro-ii-brushless-whoop-quadcopter) |
-| Cinewhoop 3.5" | 515 g * | 5 * | 90 km/h * | [GEPRC CineLog35 V2](https://oscarliang.com/geprc-cinelog35-v2/) |
-| Freestyle 5" | 682 g | 9 * | 190 km/h | [iFlight Nazgul5 V3](https://shop.iflight.com/Nazgul5-V3-6S-HD-Pro1891) |
-| Racer 5" | 525 g | 13.5 * | 240 km/h | [iFlight Mach R5 Sport](https://shop.iflight.com/Mach-R5-Sport-6S-Pro2178) |
-| Long range 7" | 1621 g | 5.5 * | 150 km/h * | [iFlight Chimera7 Pro V2](https://shop.iflight.com/Chimera7-Pro-V2-6S-O4-HD-Pro2259) |
-
-\* an estimate, as are all turn and motor delays. The Kayous' thrust comes from bench tests of motors like theirs
-([2207](https://www.miniquadtestbench.com/sunnysky-e-r2207-1800kv.html), [2807](https://rcdrone.top/products/src-mad-622-bsc-2807-fpv-drone-motor)),
-less a fifth for the battery's sag. Their Betaflight PIDs don't count here: this flight has no PID loop. The weight counts through the thrust to weight and the delays. The drone you
-see in the game stays the race's own.
+One drone: 7 to 1 thrust to weight, 140 km/h flat out, Betaflight's default rates (Actual, 70 670 0) in acro, with real gravity, momentum
+and drag. It is the flight of 0.2.0, and no setting changes it.
 
 ## Settings
 
-The menu looks and works like ViceUnleashed's. It has four pages, and what you change counts at once:
+The menu looks and works like ViceUnleashed's. It has two pages, and what you change counts at once:
 
-- **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
-- **Drone:** which drone, power, top speed, turn and motor delay, gravity, and one press for the original feel.
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
-- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
+- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), and the buttons
   and keys for the menu and for switching the radio off and on.
 
 D-pad or arrow keys move and change, Cross or Enter opens and chooses, Circle or Esc goes back and closes, Square or Delete puts a
@@ -86,7 +63,7 @@ It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it 
 |---|---|
 | *FPV: no radio* | Pick USB Joystick on the radio. The log says which USB id it looked for |
 | A stick does the wrong thing | `channels` and `reverse` in the ini |
-| It never arms | Throttle all the way down. With `arm_channel` set, the switch on too |
+| It never arms | Throttle all the way down. Then up |
 | The radio moves your character on foot | Your runner takes it for a pad. That is so without this mod too: plug it in for the races only |
 
 ## Building

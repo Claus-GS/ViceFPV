@@ -56,8 +56,10 @@ int main() {
     WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"drone", L"flight", L"simulated", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"tune", L"roll", L"75 134 50", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"rates", L"roll", L"70 670 0", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"rates", L"roll", L"300 1500 0.9", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"radio", L"arm_channel", L"6", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"direct", L"power", L"15", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceDrone.ini");
     const HMODULE vh = LoadLibraryW(L"ViceHook.dll");
     S = reinterpret_cast<State* (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "state")))();
@@ -70,10 +72,11 @@ int main() {
 
     g_tick();
     CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
-    CHECK(ini(L"direct", L"power") == "7" && ini(L"direct", L"top_speed") == "140" && ini(L"direct", L"turn") == "25" && ini(L"drone", L"gravity") == "1" &&
-          ini(L"camera", L"tilt") == "35", "an older file gets the new lines, the rest stays");
-    CHECK(ini(L"drone", L"flight") == "?" && ini(L"drone", L"weight") == "?" && ini(L"drone", L"top_speed") == "?" && ini(L"tune", L"roll") == "?", "the simulation's lines are gone");
-    CHECK(S->textures == 9 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
+    CHECK(ini(L"camera", L"tilt") == "35" && ini(L"radio", L"channels") == "AETR", "an older file keeps its camera and channels");
+    for (const wchar_t* section : {L"rates", L"drone", L"direct", L"tune"}) for (const wchar_t* key : {L"roll", L"power", L"weight", L"flight", L"turn"})
+        CHECK(ini(section, key) == "?", "the lines of rates and drones are gone");
+    CHECK(ini(L"radio", L"arm_channel") == "?", "and the arm switch's");
+    CHECK(S->textures == 5 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
     S->natives = 0, g_tick();
     CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");
     S->seat = 100, g_tick(), S->natives = 0, g_tick();
@@ -113,7 +116,7 @@ int main() {
     // frames the game doesn't let us into: it turns as far in the same time
     {
         const auto turned = [](int skip, int ticks) {
-            S->skip = skip, g_ch[3] = 1024, frames(20);
+            S->skip = skip, g_ch[3] = 1024, frames(100);
             const float from = S->rot[2];
             g_ch[3] = 1300, frames(ticks), g_ch[3] = 1024, S->skip = 0, frames(5);
             return std::fabs(S->rot[2] - from);
@@ -130,19 +133,19 @@ int main() {
     hold(0x0208, 20);
     CHECK(!S->panels, "nor both for a moment");
     S->moves = 0, hold(0x0208, 40);
-    CHECK(S->images && S->images % 5 == 0, "its banner and four icons");
+    CHECK(S->images && S->images % 3 == 0, "its banner and two icons");
     CHECK(S->panels && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
     S->moves = 0, frames(20);
     CHECK(!S->moves && std::fabs(S->rot[0]) + std::fabs(S->rot[1]) < 0.01f && S->v[2] == 0, "the drone waits, level");
-    hold(0x1000, 2), hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // Cross: Rates. Down, down, right: roll max
-    CHECK(ini(L"rates", L"roll") == "70 670 0", "written only when the menu closes");
+    hold(0x1000, 2), hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // Cross: Camera. Down, down, right: a wider picture
+    CHECK(ini(L"camera", L"fov") != "95", "written only when the menu closes");
     hold(0x2000, 2);
-    CHECK(S->owner && ini(L"rates", L"roll") == "70 670 0", "Circle: back to the first page");
+    CHECK(S->owner && ini(L"camera", L"fov") != "95", "Circle: back to the first page");
     S->pad = 0x2000, frames(3);
     CHECK(S->owner, "Circle closes it, and the game doesn't get that Circle");
     S->pad = 0, frames(2), S->panels = 0, frames(2);
     CHECK(!S->owner && !S->panels, "let go: the buttons are the game's");
-    CHECK(ini(L"rates", L"roll") == "70 680 0", "and the change is in the ini");
+    CHECK(ini(L"camera", L"fov") == "95", "and the change is in the ini");
     S->moves = 0, frames(5);
     CHECK(!S->moves && strstr(S->text, "throttle down"), "the throttle has to come down first");
     type(VK_F9);

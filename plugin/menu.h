@@ -68,9 +68,7 @@ public:
             look.title = "ViceDrone";
             look.status = in.radio ? std::string("Radio connected, the drone waits") : std::string(in.missing);
             look.statusColor = in.radio ? panel::kGood : panel::kWarn;
-            const int p = settings::preset(c);
-            const std::string values[kPages] = {p < 0 ? "Your own" : settings::kPresets[p].name, settings::model(c) < 0 ? "Your own" : settings::kModels[settings::model(c)].name,
-                                                c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
+            const std::string values[kPages] = {c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
             for (int i = 0; i < kPages; i++) shown.push_back({Kind::PAGE, kPageNames[i], values[i], kPageTips[i], kPageIcons[i]});
             look.hints = {{'a', "Open"}, {'b', "Close"}};
         } else {
@@ -82,12 +80,11 @@ public:
                 look.note = "Wait 6 seconds to leave it as it was";
             } else {
                 if (r.kind == SWITCH && isOnOff(r)) look.hints = {{'a', "Change"}};
-                else if (r.kind == FEEL) look.hints = {{'a', "Select"}};
                 else if (r.kind >= AXIS) look.hints = {{'a', "Set"}};
                 look.hints.push_back({'b', "Back"});
                 if (r.kind == AXIS) look.hints.push_back({'<', "Reverse"});
                 else if (r.step && !(r.kind == SWITCH && isOnOff(r))) look.hints.push_back({'<', "Change"});
-                if (r.kind != FEEL) look.hints.push_back({'x', "Default"});
+                look.hints.push_back({'x', "Default"});
             }
             if (binding()) shown[size_t(row_[page_])].tip = ask(r);
         }
@@ -105,10 +102,10 @@ public:
     int page() const { return page_; }
     int row() const { return row_[page_]; }
     void go(int page, int row) { page_ = page, row_[page] = row, first_ = 0; }
-    static constexpr int kPages = 4, kControls = 3, kHome = kPages;  // (the first page, which leads to the others)
+    static constexpr int kPages = 2, kControls = 1, kHome = kPages;  // (the first page, which leads to the others)
 
 private:
-    enum Kind { NUMBER, SWITCH, PRESET, MODEL, FEEL, AXIS, ARM, KEY, PAD };
+    enum Kind { NUMBER, SWITCH, AXIS, KEY, PAD };
     struct Row {
         const char* name;
         std::string value;
@@ -124,11 +121,10 @@ private:
         uint32_t* pad = nullptr;
     };
     enum class Wait { NONE, LET_GO, READY };
-    static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Camera", "Controls"};
-    static constexpr const char* kPageIcons[kPages] = {"rates", "drone", "camera", "controls"};
-    static constexpr const char* kPageTips[kPages] = {"How fast it turns, acro or angle", "Whoop to 7 inch, or your own",
-                                                      "FPV view, tilt, center cross",
-                                                      "Sticks, arm switch, buttons and keys"};
+    static constexpr const char* kPageNames[kPages] = {"Camera", "Controls"};
+    static constexpr const char* kPageIcons[kPages] = {"camera", "controls"};
+    static constexpr const char* kPageTips[kPages] = {"FPV view, tilt, center cross",
+                                                      "Sticks, buttons and keys"};
 
     void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
     void home(Move m) {
@@ -154,8 +150,6 @@ private:
     std::vector<Row> list(const Config& from) const {
         Config& c = const_cast<Config&>(from);
         static const Config usual;
-        quad::Setup& q = c.fly.quad;
-        const quad::Setup& u = usual.fly.quad;
         std::vector<Row> v;
         const auto number = [&](const char* name, const char* about, float& at, float by, float least, float most, float normal,
                                 const char* unit, float shown = 1) {
@@ -179,28 +173,6 @@ private:
             v.push_back(r);
         };
         if (page_ == 0) {
-            const int p = settings::preset(c);
-            v.push_back({"Preset", p < 0 ? "Your own" : settings::kPresets[p].name, "All three axes at once, or set your own below", PRESET, true});
-            struct Axis { const char *a, *b, *e; quad::Rate& r; const quad::Rate& u; };
-            for (const Axis& x : {Axis{"Roll center", "Roll max", "Roll expo", q.roll, u.roll}, Axis{"Pitch center", "Pitch max", "Pitch expo", q.pitch, u.pitch},
-                                  Axis{"Yaw center", "Yaw max", "Yaw expo", q.yaw, u.yaw}}) {
-                number(x.a, "How quick it is near the middle of the stick", x.r.center, 10, 10, 500, x.u.center, "");
-                number(x.b, "Degrees a second at full stick", x.r.max, 10, 100, 1800, x.u.max, "");
-                number(x.e, "Higher: softer in the middle, sharper at the end", x.r.expo, 0.05f, 0, 1, x.u.expo, "");
-            }
-            flip("Flight mode", "Acro holds its angle, Angle levels itself", q.angle, u.angle, "Angle", "Acro");
-            number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, "\u00B0");
-        } else if (page_ == 1) {
-            const int m = settings::model(c);
-            v.push_back({"Drone", m < 0 ? "Your own" : settings::kModels[m].name,
-                         m < 0 ? "Left or right: a ready one. Your changes go" : settings::kModels[m].about, MODEL, true});
-            number("Power", "Thrust to weight. Higher climbs harder", q.power, 0.5f, 1.5f, 20, u.power, " : 1");
-            number("Top speed", "Level and flat out", q.quick, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.quick, " km/h", 3.6f);
-            number("Turn delay", "Lower follows the sticks sooner, and twitchier", q.turnLag, 5, 10, 100, u.turnLag, " ms");
-            number("Motor delay", "Small props speed up sooner", q.pushLag, 5, 10, 150, u.pushLag, " ms");
-            number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
-            v.push_back({"Original feel", settings::isOriginalFeel(c) ? "in use" : "put it back", "Drone, rates and camera as they first were", FEEL, false});
-        } else if (page_ == 2) {
             flip("FPV camera", "Off: the game's own view", c.fly.camera, true, "On", "Off");
             number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, "\u00B0");
             number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, "\u00B0");
@@ -214,8 +186,6 @@ private:
                 r.which = i;
                 v.push_back(r);
             }
-            v.push_back({"Arm switch", c.arm ? "CH" + std::to_string(std::abs(c.arm)) + (c.arm < 0 ? " low" : " high") : "none",
-                         "Set by flipping it. None: throttle down arms", ARM, false});
             pad("Menu, pad", "Two buttons or more, held for half a second", c.padMenu, usual.padMenu);
             pad("Radio on/off, pad", "Switches between the radio and the game's own", c.padToggle, usual.padToggle);
             key("Menu, keyboard", "Opens and closes this menu", c.menuKey, usual.menuKey);
@@ -227,7 +197,6 @@ private:
     void act(const Row& r, Move m, Config& c) {
         const int way = m == LEFT ? -1 : 1;
         const bool turn = m == LEFT || m == RIGHT;
-        quad::Setup& q = c.fly.quad;
         switch (r.kind) {
             case NUMBER:
                 if (m == RESET) *r.number = r.normal;
@@ -239,28 +208,10 @@ private:
             case SWITCH:
                 *r.on = m == RESET ? r.usual : !*r.on;
                 break;
-            case PRESET: {
-                const int n = settings::kPresetCount, p = settings::preset(c);
-                const int to = m == RESET ? 0 : p < 0 ? (way > 0 ? 0 : n - 1) : (p + way + n) % n;
-                q.roll = q.pitch = q.yaw = settings::kPresets[to].rate;
-                break;
-            }
-            case MODEL: {
-                const int n = settings::kModelCount, p = settings::model(c);
-                settings::take(c, settings::kModels[m == RESET ? 0 : p < 0 ? (way > 0 ? 0 : n - 1) : (p + way + n) % n]);
-                break;
-            }
-            case FEEL:
-                if (m == OK) settings::originalFeel(c);
-                break;
             case AXIS:
                 if (m == RESET) settings::bind(c, r.which, r.which), c.back[r.which] = false;
                 else if (turn) c.back[r.which] = !c.back[r.which];
                 else wait_ = Wait::LET_GO;
-                break;
-            case ARM:
-                if (m == RESET) c.arm = 0;
-                else if (m == OK) wait_ = Wait::LET_GO;
                 break;
             case KEY:
                 if (m == RESET) setKey(r, int(r.normal), c);
@@ -288,7 +239,7 @@ private:
     void bindFrom(const Input& in, Config& c) {
         const std::vector<Row> rows = list(c);
         const Row& r = rows[size_t(row_[page_])];
-        const bool stick = r.kind == AXIS || r.kind == ARM;
+        const bool stick = r.kind == AXIS;
         if ((waited_ += in.time) > 6 || (stick && !in.radio)) return void(wait_ = Wait::NONE);
         if (wait_ == Wait::LET_GO) {  // the press that began this is let go first
             if (in.pad || waited_ < 0.2f) return;
@@ -310,12 +261,11 @@ private:
             setPad(r, known, c);
         } else {
             int most = -1;
-            for (int i = r.kind == ARM ? 4 : 0; i < settings::kChannels; i++)
+            for (int i = 0; i < settings::kChannels; i++)
                 if (most < 0 || std::fabs(in.channels[i] - rest_[i]) > std::fabs(in.channels[most] - rest_[most])) most = i;
             const float by = in.channels[most] - rest_[most];
             if (std::fabs(by) < 0.6f) return;
-            if (r.kind == ARM) c.arm = by > 0 ? most + 1 : -(most + 1);
-            else settings::bind(c, r.which, most), c.back[r.which] = by < 0;
+            settings::bind(c, r.which, most), c.back[r.which] = by < 0;
         }
         wait_ = Wait::NONE;
     }
@@ -323,7 +273,6 @@ private:
     std::string ask(const Row& r) const {
         static const char* const ways[4] = {"Push roll to the right", "Push pitch forward", "Push the throttle up from the bottom", "Push yaw to the right"};
         if (r.kind == AXIS) return ways[r.which];
-        if (r.kind == ARM) return "Flip the switch to armed";
         return r.kind == KEY ? "Press the new key" : "Press the new buttons together, then let go";
     }
 

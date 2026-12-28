@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+- One drone, one flight: 0.2.0's, with its rates. The Rates and Drone pages and the arm switch are gone. Their lines leave the ini, and
+  nothing in it can change the flight. Throttle down, then up, flies.
+- Frames the game doesn't let mods into are made up for evenly, not in one jerk.
+- The log says after ten seconds and after a minute of flight how many of the game's frames ViceDrone got.
+
 ## 0.10.0
 
 - Flies at the right pace when the game doesn't let mods into every frame. It lost that time before. With every frame there, nothing changes.

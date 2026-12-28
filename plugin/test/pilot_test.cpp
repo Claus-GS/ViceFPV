@@ -48,7 +48,7 @@ struct Run {
     World w;
     pilot::Pilot<World> p{w};
     pilot::Settings c;
-    pilot::Radio r{true, true, false, {}};
+    pilot::Radio r{true, false, {}};
     bool wanted = true;
     Run() { p.sit(); }
     void go(float s, float dt = 1 / 90.f) {
@@ -80,13 +80,6 @@ static void flight() {
     const float held = quad::angles(d.q).x;
     for (int i = 0; i < 100; i++) d.step({0, 0, 0, 0.3f}, c, 0.01f);
     CHECK(held < -0.2f && near(quad::angles(d.q).x, held, 0.02f), "acro keeps its angle with the stick let go");
-    // angle mode comes back level
-    c.angle = true;
-    for (int i = 0; i < 150; i++) d.step({0, 0, 0, 0.3f}, c, 0.01f);
-    CHECK(near(quad::angles(d.q).x, 0, 0.02f), "angle mode levels itself");
-    for (int i = 0; i < 150; i++) d.step({1, 0, 0, 0.3f}, c, 0.01f);
-    CHECK(near(quad::angles(d.q).y, 55 * quad::kRad, 0.03f), "and leans to its limit");
-    c.angle = false;
     // the direct flight is 0.2.0's: these are the place and the angles its own code gave
     {
         const Vec was[] = {{31.866f, -12.468f, -6.451f}, {0.055f, 0.833f, 0.270f},
@@ -106,35 +99,6 @@ static void flight() {
     d.q = quad::turn({-std::acos(1 / c.power), 0, 0});
     for (int i = 0; i < 3000; i++) d.step({0, 0, 0, 1}, c, 0.01f), d.speed.z = 0;
     CHECK(near(quad::length(d.speed), c.quick, 1.5f), "top speed");
-    // every drone of the menu: as strong, fast and quick as it says, and none sinks, wobbles or runs away
-    for (const settings::Model& m : settings::kModels) {
-        settings::Config o;
-        settings::take(o, m);
-        CHECK(settings::kModels + settings::model(o) == &m, m.name);
-        quad::Setup h = o.fly.quad;
-        quad::Drone e;
-        const auto run = [&](quad::Sticks k, float seconds) { for (float t = 0; t < seconds; t += 1 / 60.f) e.step(k, h, 1 / 60.f); };
-        e.reset({}, 0), e.q = quad::turn({-std::acos(1 / h.power), 0, 0});
-        for (int i = 0; i < 3000; i++) e.step({0, 0, 0, 1}, h, 0.01f), e.speed.z = 0;
-        CHECK(near(quad::length(e.speed) * 3.6f, m.kmh, m.kmh * 0.04f), "its top speed");
-        // the stick that hovers, then the same lean and a bit more: it goes forward and doesn't fall out of the air
-        float low = 0, high = 1;
-        for (int i = 0; i < 20; i++) { const float t = (low + high) / 2; (h.power * (0.01f + 0.99f * t * (0.35f + 0.65f * t)) < 1 ? low : high) = t; }
-        CHECK(low > 0.1f && low < 0.45f, "it hovers at a stick one can hold");
-        h.angle = true, h.angleMost = 35, e.reset({}, 0), run({0, 0, 0, low}, 2);
-        CHECK(std::fabs(e.speed.z) < 1.5f, "hovers");
-        e.reset({}, 0), run({0, 1, 0, low + 0.15f}, 4);
-        CHECK(e.speed.z > 0.5f && e.speed.y > 2, "forward, it keeps its lift");
-        printf("%-18s hover at %2.0f %%, forward at 35 degrees %3.0f km/h, climbing %3.0f\n", m.name, low * 100, e.speed.y * 3.6f, e.speed.z * 3.6f);
-        h.angle = false, e.reset({}, 0);
-        float most = 0, back = 0;
-        for (int i = 0; i < 60; i++) e.step({1, 0, 0, 0.4f}, h, 1 / 60.f), most = std::max(most, e.spin().y);
-        for (int i = 0; i < 60; i++) e.step({0, 0, 0, 0.4f}, h, 1 / 60.f), back = std::min(back, e.spin().y);
-        CHECK(near(most, 670 * quad::kRad, 0.05f) && back > -0.01f && std::fabs(e.spin().y) < 0.01f, "turns as told, and stops there");
-        e.reset({}, 0);
-        for (int i = 0; i < 1200; i++) e.step({std::sin(i * 0.31f), std::cos(i * 0.17f), std::sin(i * 0.07f), 0.5f + 0.5f * std::sin(i * 0.05f)}, h, i % 97 ? 1 / 60.f : 0.1f);
-        CHECK(quad::finite(e.at) && quad::length(e.speed) * 3.6f < m.kmh * 1.6f, "wild sticks and a stutter don't throw it off");
-    }
     // the same flight at 30 and 240 frames a second
     auto at = [&](float dt) { quad::Drone e; e.reset({}, 0); for (int i = 0, n = int(std::lround(1 / dt)); i < n; i++) e.step({0.1f, 0.2f, 0, 0.5f}, c, dt); return e.at; };
     CHECK(quad::length(at(1 / 30.f) - at(1 / 240.f)) < 0.5f, "the frame rate doesn't change the flight");
@@ -232,12 +196,8 @@ static void race() {
         CHECK(!t.p.flying() && !t.w.cam && t.w.backs == 1, "no radio: all the game's again");
         t.r.there = true, t.go(0.1f), t.takeOff(0.6f), t.go(0.5f), t.wanted = false, t.w.moves = 0, t.go(0.5f);
         CHECK(!t.p.flying() && !t.w.moves, "the key gives it back");
-        t.wanted = true, t.r.armed = false, t.takeOff(0.6f), t.go(0.5f);
-        CHECK(!t.w.moves, "not armed: nothing");
-        t.r.armed = true, t.takeOff(0.6f), t.go(0.5f);
-        CHECK(t.w.moves > 0, "armed: it flies");
-        t.r.armed = false, t.w.moves = 0, t.go(0.5f);
-        CHECK(t.w.moves == 1 && quad::length(t.w.v) == 0, "disarmed in the air: the game holds it");
+        t.wanted = true, t.takeOff(0.6f), t.go(0.5f);
+        CHECK(t.w.moves > 0, "and on again");
     }
 }
 
@@ -278,29 +238,23 @@ static void menuTest() {
     const auto press = [&](Move p) { in.press = p, m.frame(in, c), in.press = NOTHING, m.frame(in, c); };
     const auto run = [&](float s) { for (float t = 0; t < s; t += in.time) m.frame(in, c); };
     press(RIGHT);
-    CHECK(settings::preset(c) == 0, "closed: nothing");
+    CHECK(!m.isOpen(), "closed: nothing");
     m.open();
     CHECK(m.page() == Menu::kHome && m.row() == 0, "it opens on the first page");
     press(UP), press(OK);
-    CHECK(m.page() == 3, "up from the top: the last row, Controls");
+    CHECK(m.page() == 1, "up from the top: the last row, Controls");
     press(DOWN), press(BACK);
-    CHECK(m.isOpen() && m.page() == Menu::kHome && m.row() == 3, "Circle: back, on the row that led there");
+    CHECK(m.isOpen() && m.page() == Menu::kHome && m.row() == 1, "Circle: back, on the row that led there");
     press(DOWN), press(RIGHT);
-    CHECK(m.page() == 0 && m.row() == 0 && settings::preset(c) == 0, "right opens a page too, and changes nothing in it");
+    CHECK(m.page() == 0 && m.row() == 0 && c.fly.camera, "right opens a page too, and changes nothing in it");
     press(PAGE_ON), press(PAGE_BACK), CHECK(m.page() == 0, "R1 and L1 turn the page");
-    press(RIGHT);
-    CHECK(settings::preset(c) == 1, "the next preset");
-    press(LEFT), press(DOWN), press(RIGHT);
-    CHECK(c.fly.quad.roll.center == 80 && settings::preset(c) == -1, "one step makes them your own");
+    press(DOWN), press(RIGHT);
+    CHECK(c.fly.tilt == 30, "a step more tilt");
     in.held = RIGHT, run(2), in.held = NOTHING, m.frame(in, c);
-    CHECK(c.fly.quad.roll.center > 200 && c.fly.quad.roll.center <= 500, "held, it runs on");
+    CHECK(c.fly.tilt == 80, "held, it runs on, to its limit");
     press(RESET);
-    CHECK(c.fly.quad.roll.center == 70, "Square: the default");
-    press(DOWN), press(DOWN);
-    for (int i = 0; i < 30; i++) press(RIGHT);
-    CHECK(near(c.fly.quad.roll.expo, 1, 1e-4f), "expo ends at 1");
-    for (int i = 0; i < 10; i++) press(LEFT);
-    CHECK(settings::number(c.fly.quad.roll.expo) == "0.5", "in whole steps");
+    CHECK(c.fly.tilt == 25, "Square: the default");
+    press(UP);
     // every row of every page takes every button, and stays within its limits
     struct None {
         int empty = 0, outside = 0, small = 0;
@@ -313,7 +267,7 @@ static void menuTest() {
         float shape_of_window() const { return 16 / 9.f; }
     } none;
     settings::Config d;
-    for (int page = 0; page < 4; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
+    for (int page = 0; page < 2; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
         Menu o;
         o.open(), o.go(page, 0);
         for (int i = 0; i < row; i++) in.press = DOWN, o.frame(in, d);
@@ -330,14 +284,14 @@ static void menuTest() {
         Menu o;
         menu::Input at;
         at.radio = there, at.missing = "It looks set to USB Storage", at.channels[0] = 1, at.channels[1] = -1;
-        o.open(), o.go(3, 0), o.draw(to, e, at);
+        o.open(), o.go(1, 0), o.draw(to, e, at);
         CHECK(to.hot == (there ? 2 : 0) && !to.outside && !to.small, "two sticks with a radio");
         if (there) CHECK(near(to.x, 48 + 360 - 18 - 11, 0.2f) && near(to.y, 40 + 84 + 14 + 89, 0.2f), "the right one: roll right, pitch back");
         CHECK((to.said.find("USB Storage") != std::string::npos) == !there, "and says what is wrong without one");
         o.go(0, 0), to.hot = 0, o.draw(to, e, at), CHECK(!to.hot, "on that page only");
     }
     // every foot line fits as it is, and so does what is beside it
-    for (int page = 0; page < 4; page++) for (int row = 0; row < 13; row++) {
+    for (int page = 0; page < 2; page++) for (int row = 0; row < 13; row++) {
         Menu o;
         struct Texts : None { std::vector<std::string> all; void text(const char* t, float, float, float size, uint32_t, int, panel::Font f) { if (f == panel::SMALL && size < 14.99f / 720) all.push_back(t); } } texts;
         o.open(), o.go(page, 0);
@@ -345,21 +299,10 @@ static void menuTest() {
         in.press = NOTHING, o.draw(texts, d, in);
         CHECK(texts.all.empty(), texts.all.empty() ? "" : texts.all[0].c_str());
     }
-    CHECK(d.fly.quad.quick >= 30 / 3.61f && d.fly.quad.power <= 20 && d.fly.quad.turnLag >= 10 && d.fly.lens <= 130, "within limits");
-    m.go(1, 2), press(RIGHT), CHECK(std::lround(c.fly.quad.quick * 3.6f) == 145, "top speed goes by 5 km/h"), press(RESET);
-    m.go(1, 0), CHECK(settings::model(c) == 0, "the original drone");
-    press(RIGHT), CHECK(settings::model(c) == 1 && near(c.fly.quad.power, 7.8f, 0.01f), "one on: the KayouMini");
-    press(DOWN), press(RIGHT), CHECK(settings::model(c) == -1 && c.fly.quad.power == 8, "changed: your own");
-    press(UP), press(RESET), CHECK(settings::model(c) == 0, "Square: the original");
-    press(LEFT), CHECK(settings::model(c) == settings::kModelCount - 1, "and round to the last"), press(RIGHT);
-    // one press for the first feel, whatever was changed; the controls and the cross stay
-    settings::take(c, settings::kModels[5]), c.fly.quad.pitch = {200, 900, 0.5f}, c.fly.quad.angle = true, c.fly.tilt = 60, c.fly.cross = false, c.arm = 6;
-    CHECK(!settings::isOriginalFeel(c), "another feel");
-    m.go(1, 6), press(RIGHT), CHECK(!settings::isOriginalFeel(c), "only Cross does it");
-    press(OK), CHECK(settings::isOriginalFeel(c) && c.fly.tilt == 25 && c.fly.quad.pitch.max == 670 && !c.fly.cross && c.arm == 6, "the first feel");
-    c.arm = 0, c.fly.cross = true;
+    CHECK(d.fly.lens >= 40 && d.fly.lens <= 130 && d.fly.tilt >= -30 && d.fly.tilt <= 80, "within limits");
+    CHECK(quad::Setup{}.power == d.fly.quad.power && d.fly.quad.roll.max == 670 && d.fly.quad.yaw.center == 70, "no row reaches the flight");
     // a stick: pitch by moving CH4 down; yaw gets CH2
-    m.go(3, 1), press(OK), run(0.3f);
+    m.go(1, 1), press(OK), run(0.3f);
     CHECK(m.binding(), "waits for the stick");
     in.channels[3] = -0.9f, run(0.1f), in.channels[3] = 0;
     CHECK(!m.binding() && c.at[1] == 3 && c.back[1] && c.at[3] == 1, "pitch on CH4 reversed, yaw on CH2");
@@ -369,11 +312,8 @@ static void menuTest() {
           !settings::channelsFrom("AETT", at) && !settings::channelsFrom("1 1 2 3", at) && !settings::channelsFrom("1 2 3 9", at), "read back");
     press(OK), run(7);
     CHECK(!m.binding() && c.at[1] == 3, "no stick moved: as it was");
-    // the arm switch, by its low end
-    m.go(3, 4), in.channels[5] = 1, press(OK), run(0.3f), in.channels[5] = -1, run(0.1f);
-    CHECK(c.arm == -6, "CH6 low");
     // the pad: one button isn't enough
-    m.go(3, 5), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
+    m.go(1, 4), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
     CHECK(m.binding() && c.padMenu == usual.padMenu, "one alone isn't taken");
     in.pad = 0x100, run(0.05f), in.pad = 0x102, run(0.05f), in.pad = 2, run(0.02f), in.pad = 0, run(0.1f);
     CHECK(!m.binding() && c.padMenu == 0x102 && settings::padText(c.padMenu) == "L1 + Down", "L1 and down");
@@ -381,7 +321,7 @@ static void menuTest() {
     CHECK(settings::padFrom("l1 + down", mask) && mask == 0x102 && settings::padFrom("none", mask) && !mask && !settings::padFrom("R1", mask) &&
           !settings::padFrom("R1 + Banana", mask) && !settings::padFrom("", mask), "read back");
     // keys: the two swap rather than share one
-    m.go(3, 8), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
+    m.go(1, 7), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
     CHECK(c.key == 0x78 && c.menuKey == 0x76, "F9 for the radio: the menu gets F7");
     press(BACK), press(BACK);
     CHECK(!m.isOpen(), "Circle twice: back, and closed");

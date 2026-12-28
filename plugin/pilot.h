@@ -21,12 +21,11 @@ struct Settings {
 
 struct Radio {
     bool there = false;
-    bool armed = true;  // the arm switch, when one is set
     bool held = false;  // the menu is open: the drone waits
     quad::Sticks sticks;
 };
 
-enum class Hint { NONE, NO_RADIO, THROTTLE_DOWN, ARM, READY };
+enum class Hint { NONE, NO_RADIO, THROTTLE_DOWN, READY };
 
 template <class Game>
 class Pilot {
@@ -34,14 +33,12 @@ public:
     explicit Pilot(Game& game) : g(game) {}
 
     bool flying() const { return on_; }
-    float asked() const { return asked_; }  // the most speed given to the drone since it was sat in, m/s
-    float given() const { return given_; }  // and the most it had
+    bool moving() const { return on_ && up_; }  // by the sticks, now
     bool showing() const { return cam_; }  // the picture is the drone's camera's
     Hint hint() const { return hint_; }
 
     // The player has just sat down in the race's drone.
     void sit() {
-        asked_ = given_ = 0;
         on_ = yielded_ = false, placedFor_ = 0, hint_ = Hint::NONE;
     }
 
@@ -106,15 +103,15 @@ private:
         if (step > kJump + 3 * told_ * longest) wait(at);  // set back to the start: the pilot begins again
         const float throttle = r.sticks.throttle;
         if (throttle < 0.05f) low_ = true;
-        if (up_ && (!r.armed || r.held)) {  // the game holds it there, level
+        if (up_ && r.held) {  // the game holds it there, level
             g.point({0, 0, quad::angles(drone_.q).z}), g.move({});
             up_ = low_ = false;
         }
         if (r.held) low_ = false;
         if (!up_) {
-            hint_ = !low_ ? Hint::THROTTLE_DOWN : !r.armed ? Hint::ARM : Hint::READY;
+            hint_ = !low_ ? Hint::THROTTLE_DOWN : Hint::READY;
             if (r.held) hint_ = Hint::NONE;
-            if (low_ && r.armed && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
+            if (low_ && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
         }
         if (up_) {
             agree(at, step);
@@ -138,7 +135,6 @@ private:
     // What became of the speed it was given in the last frame?
     void agree(Vec at, float step) {
         const float speed = g.speed(), was = told_;
-        asked_ = std::max(asked_, was), given_ = std::max(given_, speed);
         if (!moved_) {
             moved_ = quad::length(at - from_) > 0.3f;
             // Held where it is (the countdown): it sits level on its pad, whatever the sticks do.
@@ -202,7 +198,7 @@ private:
     bool on_ = false, yielded_ = false, plain_ = true;
     bool up_ = false, low_ = false, moved_ = false;  // flown from here; throttle seen down; has left its place
     bool cam_ = false, camSeen_ = false, fixed_ = false, refused_ = false, hidden_ = false;
-    float lens_ = 0, asked_ = 0, given_ = 0;
+    float lens_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
     Vec last_, from_, bias_, eye_;
     Hint hint_ = Hint::NONE;
