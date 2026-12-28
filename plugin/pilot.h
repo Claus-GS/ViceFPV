@@ -34,11 +34,14 @@ public:
     explicit Pilot(Game& game) : g(game) {}
 
     bool flying() const { return on_; }
+    float asked() const { return asked_; }  // the most speed given to the drone since it was sat in, m/s
+    float given() const { return given_; }  // and the most it had
     bool showing() const { return cam_; }  // the picture is the drone's camera's
     Hint hint() const { return hint_; }
 
     // The player has just sat down in the race's drone.
     void sit() {
+        asked_ = given_ = 0;
         on_ = yielded_ = false, placedFor_ = 0, hint_ = Hint::NONE;
     }
 
@@ -135,6 +138,7 @@ private:
     // What became of the speed it was given in the last frame?
     void agree(Vec at, float step) {
         const float speed = g.speed(), was = told_;
+        asked_ = std::max(asked_, was), given_ = std::max(given_, speed);
         if (!moved_) {
             moved_ = quad::length(at - from_) > 0.3f;
             // Held where it is (the countdown): it sits level on its pad, whatever the sticks do.
@@ -198,7 +202,7 @@ private:
     bool on_ = false, yielded_ = false, plain_ = true;
     bool up_ = false, low_ = false, moved_ = false;  // flown from here; throttle seen down; has left its place
     bool cam_ = false, camSeen_ = false, fixed_ = false, refused_ = false, hidden_ = false;
-    float lens_ = 0;
+    float lens_ = 0, asked_ = 0, given_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
     Vec last_, from_, bias_, eye_;
     Hint hint_ = Hint::NONE;

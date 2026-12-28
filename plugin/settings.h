@@ -111,7 +111,42 @@ inline int preset(const Config& c) {  // -1: the player's own
     return -1;
 }
 
-// The drone and its tune are a KayouMini 2.5's, as quad.h has it. (Gravity, rates and mode aren't the drone's.)
+// ---- drones, for the direct flight ----------------------------------------------------------------------------------------
+// All fly by the same sums (Drone::direct), so each is as steady as the first. (M) is the maker's figure, (R) a real build's.
+// The rest is worked out here from size, motors and weight.
+
+struct Model { const char* name; const char* about; float power, kmh, turnLag, pushLag; };
+constexpr Model kModels[] = {
+    {"Original", "ViceDrone's own, as it has always flown", 7, 140, 25, 35},
+    // BETAFPV Meteor65 Pro II: 22.6 g without its 1S battery (M), 5.17 to 1 (M)
+    {"Tiny whoop 65 mm", "35 g, 1S. Light and slow, stops at once", 5.2f, 55, 20, 30},
+    // 85 g (R), 7.8 to 1 (M)
+    {"KayouMini 2.5\"", "85 g, 2S. Quick to turn, good in gaps", 7.8f, 110, 15, 22},
+    // GEPRC CineLog35 V2: 309 g without its 6S battery (R)
+    {"Cinewhoop 3.5\"", "515 g, 6S, ducted. Soft and steady", 5, 90, 40, 45},
+    // iFlight Nazgul5 V3: 682 g (M), 190 km/h (M)
+    {"Freestyle 5\"", "682 g, 6S. Strong, carries its speed", 9, 190, 25, 30},
+    // iFlight Mach R5 Sport: 525 g (M), 240 km/h (M)
+    {"Racer 5\"", "525 g, 6S. Brutal: be gentle on the throttle", 13.5f, 240, 18, 22},
+    // iFlight Chimera7 Pro V2: 1621 g (M)
+    {"Long range 7\"", "1621 g, 6S. Heavy: turns late, glides far", 5.5f, 150, 50, 60},
+};
+constexpr int kModelCount = int(sizeof(kModels) / sizeof(kModels[0]));
+inline int model(const Config& c) {  // -1: the player's own
+    const quad::Setup& q = c.fly.quad;
+    const auto like = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
+    for (int i = 0; i < kModelCount; i++) {
+        const Model& m = kModels[i];
+        if (like(q.power, m.power) && like(q.quick * 3.6f, m.kmh) && like(q.turnLag, m.turnLag) && like(q.pushLag, m.pushLag)) return i;
+    }
+    return -1;
+}
+inline void take(Config& c, const Model& m) {
+    quad::Setup& q = c.fly.quad;
+    q.power = m.power, q.quick = m.kmh / 3.6f, q.turnLag = m.turnLag, q.pushLag = m.pushLag;
+}
+
+// The simulated drone and its tune are a KayouMini 2.5's, as quad.h has it. (Gravity, rates and mode aren't the drone's.)
 inline bool kayouMini(const Config& c) {
     static const quad::Setup u;
     const quad::Setup& q = c.fly.quad;
@@ -152,6 +187,7 @@ void lines(const Config& c, F each) {
     each("tune", "tpa", number(q.tpa)), each("tune", "idle", number(q.idle));
     each("drone", "flight", std::string(q.simulated ? "simulated" : "direct"));
     each("direct", "power", number(q.power)), each("direct", "top_speed", number(std::round(q.quick * 3.6f)));
+    each("direct", "turn", number(q.turnLag)), each("direct", "motors", number(q.pushLag));
     each("drone", "weight", number(q.weight)), each("drone", "thrust", number(q.thrust)), each("drone", "top_speed", number(std::round(q.topSpeed * 3.6f)));
     each("drone", "gravity", number(q.gravity));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));

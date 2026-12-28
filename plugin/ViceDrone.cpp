@@ -199,9 +199,11 @@ const char kDefaults[] =
     "gravity=1\r\n"
     "\r\n"
     "[direct]\r\n"
-    "; Thrust to weight, and top speed in km/h.\r\n"
+    "; Thrust to weight, top speed in km/h, and how late the turn and the motors follow, in ms. The menu has ready drones.\r\n"
     "power=7\r\n"
     "top_speed=140\r\n"
+    "turn=25\r\n"
+    "motors=35\r\n"
     "\r\n"
     "[tune]\r\n"
     "; Betaflight's P, I and D. These are Kayou Frames' for the KayouMini. tpa and idle in percent.\r\n"
@@ -308,6 +310,7 @@ Config readIni() {
     text(L"drone", L"flight", L"direct", t, sizeof(t));
     q.simulated = !_stricmp(t, "simulated");
     q.power = value(L"direct", L"power", value(L"drone", L"power", 7, 1.5f, 20), 1.5f, 20);
+    q.turnLag = value(L"direct", L"turn", 25, 10, 100), q.pushLag = value(L"direct", L"motors", 35, 10, 150);
     text(L"drone", L"weight", L"", t, sizeof(t));
     // (before 0.3.0 [drone] top_speed was what [direct] top_speed is now)
     q.quick = value(L"direct", L"top_speed", *t ? 140 : value(L"drone", L"top_speed", 140, 30, 300), 30, 300) / 3.6f;
@@ -640,6 +643,11 @@ pilot::Radio readRadio(ULONGLONG now) {
     return r;
 }
 
+const char* droneName() {
+    const int m = settings::model(g_config);
+    return g_config.fly.quad.simulated ? "the motor simulation" : m < 0 ? "the player's own" : settings::kModels[m].name;
+}
+
 void leave(bool there) {
     if (!g_game.drone.valid()) return;
     g_pilot.stop(there);
@@ -649,6 +657,8 @@ void leave(bool there) {
     giveInputBack();
     g_game.drone = {};
     g_cost.say();
+    // Does the game let the fast ones be that fast?
+    log("%s: asked for %.0f km/h at most, the game gave %.0f", droneName(), g_pilot.asked() * 3.6f, g_pilot.given() * 3.6f);
     log("out of the race's drone");
 }
 
@@ -668,7 +678,7 @@ DWORD tick() {
         g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
         pKeysOn(onKey);
         g_pilot.sit();
-        log("in the race's drone, %s flight", g_config.fly.quad.simulated ? "simulated" : "direct");
+        log("in the race's drone: %s", droneName());
     }
     const LONGLONG from = Cost::clock();
     if (!exists(g_game.drone)) return leave(false), 0;

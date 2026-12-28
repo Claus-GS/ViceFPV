@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the simulated flight as it is since 0.6.0. It passes its tests outside the game.
+The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the other drones of 0.7.0 and the motor simulation as it is since 0.6.0. They pass their tests outside the game.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.6.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.7.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -30,7 +30,23 @@ Your pad's buttons still work, for restarting or leaving a race. Without a radio
 ## The flight
 
 **Direct** is the default: it turns as your rates say and pushes as the throttle says, with real gravity, momentum and drag.
-**Simulated**, on the menu's Drone page, works it out from motors, weight and Betaflight's PIDs instead. Its drone is a
+
+The menu's Drone page has these, all flown by the same sums with other numbers. Your rates stay yours.
+
+| | Weight | Thrust to weight | Top speed | After |
+|---|---|---|---|---|
+| Original | | 7 | 140 km/h | ViceDrone 0.2.0 |
+| Tiny whoop 65 mm | 35 g * | 5.2 | 55 km/h * | [BETAFPV Meteor65 Pro II](https://betafpv.com/collections/meteor-whoops/products/meteor65-pro-ii-brushless-whoop-quadcopter) |
+| KayouMini 2.5" | 85 g | 7.8 | 110 km/h * | below |
+| Cinewhoop 3.5" | 515 g * | 5 * | 90 km/h * | [GEPRC CineLog35 V2](https://oscarliang.com/geprc-cinelog35-v2/) |
+| Freestyle 5" | 682 g | 9 * | 190 km/h | [iFlight Nazgul5 V3](https://shop.iflight.com/Nazgul5-V3-6S-HD-Pro1891) |
+| Racer 5" | 525 g | 13.5 * | 240 km/h | [iFlight Mach R5 Sport](https://shop.iflight.com/Mach-R5-Sport-6S-Pro2178) |
+| Long range 7" | 1621 g | 5.5 * | 150 km/h * | [iFlight Chimera7 Pro V2](https://shop.iflight.com/Chimera7-Pro-V2-6S-O4-HD-Pro2259) |
+
+\* an estimate, as are all turn and motor delays. The weight counts through the thrust to weight and the delays. The drone you
+see in the game stays the race's own.
+
+**Motor simulation**, an experiment on the same page, works it out from motors, weight and Betaflight's PIDs instead. Its drone is a
 [KayouMini 2.5](https://kayou-frames.com/en/kayoumini-2-5.html): 1103 8000 kV motors, Gemfan 2520 props, 2S.
 
 | From its page | |
@@ -49,8 +65,8 @@ they are left out, as are throttle boost and anti gravity.
 The menu looks and works like ViceUnleashed's. It has five pages, and what you change counts at once:
 
 - **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
-- **Drone:** direct or simulated flight, power, top speed, gravity. In simulated flight also weight and thrust.
-- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle. For simulated flight only.
+- **Drone:** which drone, power, top speed, turn and motor delay, gravity, the motor simulation.
+- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle. For the motor simulation only.
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
   and keys for the menu and for switching the radio off and on.

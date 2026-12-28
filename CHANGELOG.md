@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.0
+
+- Seven drones to pick from on the menu's Drone page: the original, a 65 mm whoop, the KayouMini 2.5, a 3.5" cinewhoop, a 5" freestyle
+  quad, a 5" racer and a 7" long range one. All fly by 0.2.0's sums, which haven't changed. The original stays the default.
+- Turn delay and motor delay can be set as well. After each race the log says how fast the drone was asked to be and was.
+
 ## 0.6.0
 
 - Flight is direct again, exactly as in 0.2.0, with its power and top speed. That is the default, also for an ini from 0.3.0 to 0.5.0.

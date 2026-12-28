@@ -107,6 +107,35 @@ static void flight() {
     d.q = quad::turn({-std::acos(1 / c.power), 0, 0});
     for (int i = 0; i < 3000; i++) d.step({0, 0, 0, 1}, c, 0.01f), d.speed.z = 0;
     CHECK(near(quad::length(d.speed), c.quick, 1.5f), "top speed");
+    // every drone of the menu: as strong, fast and quick as it says, and none sinks, wobbles or runs away
+    for (const settings::Model& m : settings::kModels) {
+        settings::Config o;
+        settings::take(o, m);
+        CHECK(settings::kModels + settings::model(o) == &m, m.name);
+        quad::Setup h = o.fly.quad;
+        quad::Drone e;
+        const auto run = [&](quad::Sticks k, float seconds) { for (float t = 0; t < seconds; t += 1 / 60.f) e.step(k, h, 1 / 60.f); };
+        e.reset({}, 0), e.q = quad::turn({-std::acos(1 / h.power), 0, 0});
+        for (int i = 0; i < 3000; i++) e.step({0, 0, 0, 1}, h, 0.01f), e.speed.z = 0;
+        CHECK(near(quad::length(e.speed) * 3.6f, m.kmh, m.kmh * 0.04f), "its top speed");
+        // the stick that hovers, then the same lean and a bit more: it goes forward and doesn't fall out of the air
+        float low = 0, high = 1;
+        for (int i = 0; i < 20; i++) { const float t = (low + high) / 2; (h.power * (0.01f + 0.99f * t * (0.35f + 0.65f * t)) < 1 ? low : high) = t; }
+        CHECK(low > 0.1f && low < 0.45f, "it hovers at a stick one can hold");
+        h.angle = true, h.angleMost = 35, e.reset({}, 0), run({0, 0, 0, low}, 2);
+        CHECK(std::fabs(e.speed.z) < 1.5f, "hovers");
+        e.reset({}, 0), run({0, 1, 0, low + 0.15f}, 4);
+        CHECK(e.speed.z > 0.5f && e.speed.y > 2, "forward, it keeps its lift");
+        printf("%-18s hover at %2.0f %%, forward at 35 degrees %3.0f km/h, climbing %3.0f\n", m.name, low * 100, e.speed.y * 3.6f, e.speed.z * 3.6f);
+        h.angle = false, e.reset({}, 0);
+        float most = 0, back = 0;
+        for (int i = 0; i < 60; i++) e.step({1, 0, 0, 0.4f}, h, 1 / 60.f), most = std::max(most, e.spin().y);
+        for (int i = 0; i < 60; i++) e.step({0, 0, 0, 0.4f}, h, 1 / 60.f), back = std::min(back, e.spin().y);
+        CHECK(near(most, 670 * quad::kRad, 0.05f) && back > -0.01f && std::fabs(e.spin().y) < 0.01f, "turns as told, and stops there");
+        e.reset({}, 0);
+        for (int i = 0; i < 1200; i++) e.step({std::sin(i * 0.31f), std::cos(i * 0.17f), std::sin(i * 0.07f), 0.5f + 0.5f * std::sin(i * 0.05f)}, h, i % 97 ? 1 / 60.f : 0.1f);
+        CHECK(quad::finite(e.at) && quad::length(e.speed) * 3.6f < m.kmh * 1.6f, "wild sticks and a stutter don't throw it off");
+    }
     // ---- the simulated one
     c.simulated = true;
     d.reset({}, 0);
@@ -344,13 +373,17 @@ static void menuTest() {
     }
     CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.weight >= 40 && d.fly.quad.thrust <= 8000 && d.fly.lens <= 130, "within limits");
     // top speed goes by 5 km/h; the drone's row brings the KayouMini back
-    c.fly.quad.simulated = true, m.go(1, 4), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
+    c.fly.quad.simulated = true, m.go(1, 3), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
     CHECK(std::lround(c.fly.quad.topSpeed * 3.6f) == 145, "145 km/h");
     CHECK(!settings::kayouMini(c), "no KayouMini any more");
     m.go(2, 1), press(RIGHT), CHECK(c.fly.quad.tuneRoll.p == 76, "roll P 76");
-    m.go(1, 1), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
-    m.go(1, 0), press(RIGHT), CHECK(!c.fly.quad.simulated, "direct flight again");
-    press(DOWN), press(RIGHT), CHECK(c.fly.quad.power == 7.5f, "with its own power");
+    m.go(1, 0), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
+    m.go(1, 5), press(RIGHT), CHECK(!c.fly.quad.simulated, "the simulation off again");
+    m.go(1, 0), CHECK(settings::model(c) == 0, "the original drone");
+    press(RIGHT), press(RIGHT), CHECK(settings::model(c) == 2 && near(c.fly.quad.power, 7.8f, 0.01f), "two on: the KayouMini");
+    press(DOWN), press(RIGHT), CHECK(settings::model(c) == -1 && c.fly.quad.power == 8, "changed: your own");
+    press(UP), press(RESET), CHECK(settings::model(c) == 0, "Square: the original");
+    press(LEFT), CHECK(settings::model(c) == settings::kModelCount - 1, "and round to the last"), press(RIGHT);
     // a stick: pitch by moving CH4 down; yaw gets CH2
     m.go(4, 1), press(OK), run(0.3f);
     CHECK(m.binding(), "waits for the stick");

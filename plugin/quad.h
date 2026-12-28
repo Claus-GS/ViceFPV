@@ -76,10 +76,12 @@ struct Pid {
 // The page has no top speed: 110 km/h is what the motor's and the props' numbers come to. PROP is from those as well.
 struct Setup {
     Rate roll, pitch, yaw;
-    // How it flies. False: the direct flight of 0.1.0 and 0.2.0, with these two. True: the simulated KayouMini, with the rest.
+    // How it flies. False: the direct flight of 0.1.0 and 0.2.0, with these four. True: the simulated KayouMini, with the rest.
     bool simulated = false;
     float power = 7;              // the most thrust over the weight
     float quick = 140 / 3.6f;     // m/s, level and flat out
+    float turnLag = 25;           // ms until two thirds of the turn asked for is there
+    float pushLag = 35;           // ms, the same for the thrust
     float weight = 85;            // grams, ready to fly
     float thrust = 663;           // grams, all four motors, standing still
     float topSpeed = 110 / 3.6f;  // m/s, level and flat out
@@ -118,7 +120,7 @@ public:
 private:
     // As flown and liked in 0.2.0: pilot_test.cpp holds it to that.
     void direct(const Sticks& s, const Setup& c, float time) {
-        constexpr float kStep = 0.004f, kTurnLag = 0.025f, kMotorLag = 0.035f;
+        constexpr float kStep = 0.004f;
         const int n = std::max(1, int(std::ceil(time / kStep)));
         const float dt = time / float(n), g = kG * c.gravity;
         // More thrust per bit of stick the higher it is, as props do; a little at zero keeps it steerable (air mode).
@@ -133,8 +135,8 @@ private:
                 want.x = std::clamp((-s.pitch * c.angleMost * kRad - now.x) * 9, -12.f, 12.f);
                 want.y = std::clamp((s.roll * c.angleMost * kRad - now.y) * 9, -12.f, 12.f);
             }
-            spin_ = spin_ + (want - spin_) * (1 - std::exp(-dt / kTurnLag));
-            thrust_ += (push - thrust_) * (1 - std::exp(-dt / kMotorLag));
+            spin_ = spin_ + (want - spin_) * (1 - std::exp(-dt * 1000 / c.turnLag));
+            thrust_ += (push - thrust_) * (1 - std::exp(-dt * 1000 / c.pushLag));
             q = unit(q * turn(spin_ * dt));
             const Vec a = up(q) * thrust_ - Vec{0, 0, g} - speed * (drag * length(speed));
             speed = speed + a * dt;
