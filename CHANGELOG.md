@@ -4,6 +4,8 @@
 
 - The first public version, and a new name: **Vice FPV**. It was called ViceDrone up to 0.13.4. The plugin is `ViceFPV.asi`, its settings are in
   `ViceFPV.ini`. The flight, the camera and the menu are 0.13.4's.
+- The drone no longer drops to half its speed now and then with nothing in its way: a frame in which the game leaves its mods out
+  isn't taken for a hit any more.
 - If you have ViceDrone: take `ViceDrone.asi` out of the mods folder first, the two can't run together. Rename `ViceDrone.ini` to `ViceFPV.ini`
   to keep your settings.
 

@@ -103,7 +103,8 @@ private:
 
     void fly(Vec at, const Radio& r, const Settings& c, float time) {
         const float step = quad::length(at - last_), longest = std::max(time, before_);
-        const bool missed = time > 1.5f * before_;  // the game went on for a frame or more without this
+        const bool missed = usual_ > 0 && time > 1.5f * usual_;  // the game went on for a frame or more without this
+        usual_ = usual_ > 0 ? usual_ + (std::min(time, 0.1f) - usual_) * (missed ? 0.1f : 0.3f) : time;
         before_ = time;
         if (step > kJump + 3 * told_ * longest) wait(at);  // set back to the start: the pilot begins again
         const float throttle = r.sticks.throttle;
@@ -120,7 +121,7 @@ private:
         }
         if (up_) {
             if (over_) agreeOver(at, time, missed);
-            else agree(at, step);
+            else agree(at, step, missed);
             drone_.at = at;
             drone_.step(r.sticks, c.quad, std::min(time, 0.1f));
             const float upright = quad::up(drone_.q).z;
@@ -144,7 +145,7 @@ private:
     }
 
     // What became of the speed it was given in the last frame?
-    void agree(Vec at, float step) {
+    void agree(Vec at, float step, bool missed) {
         const float speed = g.speed(), was = told_;
         if (!moved_) {
             moved_ = quad::length(at - from_) > 0.3f;
@@ -155,6 +156,9 @@ private:
             if (was > 1.5f && speed < 0.1f) drone_.speed = bias_ = {}, hits_++;  // against something
             return;
         }
+        // In a frame MISSED here the game brakes the drone by itself, down to half its speed. That says nothing: the speed is
+        // given again, and if there is something in its way the next frame tells.
+        if (missed) return;
         const Vec went = (at - last_) * (1 / step), real = went * speed;
         const Vec asked = drone_.speed + bias_;
         const bool slower = speed < 0.6f * was - 1, aside = speed > 2 && quad::dot(went, asked) < 0.82f * was;
@@ -254,7 +258,7 @@ private:
     bool cam_ = false, camSeen_ = false, fixed_ = false, refused_ = false, hidden_ = false;
     float lens_ = 0;
     int hits_ = 0;
-    float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
+    float placedFor_ = 0, before_ = 0, usual_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
     bool over_ = false;   // upside down
     quad::Quat leant_;    // as it was pointed in the last frame
     Vec last_, from_, bias_, eye_, carry_, owed_;

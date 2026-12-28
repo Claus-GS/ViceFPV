@@ -87,6 +87,15 @@ struct Run {
     void go(float s, float dt = 1 / 90.f) {
         for (float t = 0; t < s; t += dt) p.frame(r, c, wanted, dt), w.physics(dt);
     }
+    // The same with every so many frames missed: the game goes on alone, and brakes the drone, as it was recorded to.
+    void goMissing(float s, int every, float dt = 1 / 60.f) {
+        int i = 0;
+        for (float t = 0; t < s; t += dt, i++) {
+            const bool missed = i % every == every - 1;
+            if (missed) w.v = w.v * 0.45f, w.physics(dt), t += dt;
+            p.frame(r, c, wanted, missed ? 2 * dt : dt), w.physics(dt);
+        }
+    }
     void takeOff(float throttle = 0.5f) { r.sticks = {}, go(0.1f), r.sticks.throttle = throttle; }
 };
 
@@ -206,6 +215,26 @@ static void inBetween() {
     for (int i = 0; i < 40; i++) one = start, rule.frame(w, one, 0.02f);
     rule.frame(w, two, 0.02f);
     CHECK(quad::length(one.up - two.up) == 0, "the scripts held for long: the view stops after a tenth of a second");
+}
+
+// The right way up, with frames missed.
+static void missing() {
+    for (const int every : {4, 11, 37}) {
+        Run t[2];
+        for (Run& u : t) u.takeOff(0.6f), u.r.sticks.pitch = 0.3f, u.go(0.2f, 1 / 60.f), u.r.sticks.pitch = 0;
+        t[0].goMissing(3, 1 << 20), t[1].goMissing(3, every);
+        const float speed = quad::length(t[1].p.drone().speed) / quad::length(t[0].p.drone().speed);
+        printf("  a frame missed every %2d: %.0f %% of the speed, taken to hit something %d times\n", every, speed * 100, t[1].p.hits());
+        CHECK(!t[1].p.hits() && near(speed, 1, 0.03f), "a missed frame doesn't take the drone's speed");
+    }
+    Run t;  // a wall, with frames missed
+    t.w.rot.z = 0, t.w.wallY = 215;
+    t.takeOff(0.5f), t.r.sticks.pitch = 0.6f, t.go(0.25f), t.r.sticks.pitch = 0, t.goMissing(3, 5);
+    CHECK(near(t.w.at.y, 215, 0.01f) && t.p.hits() > 0 && std::fabs(t.p.drone().speed.y) < 4, "a wall is still a wall");
+    Run u;  // half the frame rate from here on: every frame counts again soon
+    u.w.rot.z = 0, u.w.wallY = 215;
+    u.takeOff(0.5f), u.r.sticks.pitch = 0.6f, u.go(0.25f), u.r.sticks.pitch = 0, u.go(3, 1 / 30.f);
+    CHECK(near(u.w.at.y, 215, 0.01f) && u.p.hits() > 0 && std::fabs(u.p.drone().speed.y) < 4, "and at half the frame rate too");
 }
 
 static void race() {
@@ -505,7 +534,7 @@ static void menuTest() {
 }
 
 int main() {
-    flight(), inBetween(), race(), upsideDown(), view(), menuTest();
+    flight(), inBetween(), race(), missing(), upsideDown(), view(), menuTest();
     quad::Drone d;
     d.reset({}, 0);
     quad::Setup c;
