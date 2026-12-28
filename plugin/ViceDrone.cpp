@@ -187,6 +187,9 @@ const char kDefaults[] =
     "angle_limit=55\r\n"
     "\r\n"
     "[drone]\r\n"
+    "; flight=direct is smooth and simple, and uses [direct]. flight=simulated is a KayouMini 2.5 with motors and PIDs, and uses\r\n"
+    "; the lines below and [tune]. Gravity is for both.\r\n"
+    "flight=direct\r\n"
     "; Weight ready to fly and thrust of all motors in grams, top speed in km/h, gravity (1 is real). prop: the speed at which\r\n"
     "; the props stop pulling, km/h. These are a KayouMini 2.5's: 1103 8000 kV, 2.5 inch props, 2S.\r\n"
     "weight=85\r\n"
@@ -194,6 +197,11 @@ const char kDefaults[] =
     "top_speed=110\r\n"
     "prop=165\r\n"
     "gravity=1\r\n"
+    "\r\n"
+    "[direct]\r\n"
+    "; Thrust to weight, and top speed in km/h.\r\n"
+    "power=7\r\n"
+    "top_speed=140\r\n"
     "\r\n"
     "[tune]\r\n"
     "; Betaflight's P, I and D. These are Kayou Frames' for the KayouMini. tpa and idle in percent.\r\n"
@@ -296,9 +304,14 @@ Config readIni() {
     text(L"rates", L"mode", L"acro", t, sizeof(t));
     c.fly.quad.angle = !_stricmp(t, "angle");
     c.fly.quad.angleMost = value(L"rates", L"angle_limit", 55, 10, 80);
+    quad::Setup& q = c.fly.quad;
+    text(L"drone", L"flight", L"direct", t, sizeof(t));
+    q.simulated = !_stricmp(t, "simulated");
+    q.power = value(L"direct", L"power", value(L"drone", L"power", 7, 1.5f, 20), 1.5f, 20);
     text(L"drone", L"weight", L"", t, sizeof(t));
+    // (before 0.3.0 [drone] top_speed was what [direct] top_speed is now)
+    q.quick = value(L"direct", L"top_speed", *t ? 140 : value(L"drone", L"top_speed", 140, 30, 300), 30, 300) / 3.6f;
     if (*t) {
-        quad::Setup& q = c.fly.quad;
         const quad::Setup u;
         q.weight = value(L"drone", L"weight", u.weight, 40, 1000);
         q.thrust = std::max(value(L"drone", L"thrust", u.thrust, 100, 8000), q.weight * 1.5f);
@@ -306,7 +319,7 @@ Config readIni() {
         q.prop = std::max(value(L"drone", L"prop", 165, 40, 600) / 3.6f, q.topSpeed * 1.2f);
         q.tpa = value(L"tune", L"tpa", u.tpa, 0, 100), q.idle = value(L"tune", L"idle", u.idle, 2, 20);
         tune(L"roll", q.tuneRoll), tune(L"pitch", q.tunePitch), tune(L"yaw", q.tuneYaw);
-    }  // (else from before 0.3.0, whose drone had no weight: it becomes the KayouMini, and upgrade() writes that down)
+    }  // (else from before 0.3.0: the simulated drone is the KayouMini, and upgrade() writes that down)
     c.fly.quad.gravity = value(L"drone", L"gravity", 1, 0.2f, 3);
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
     c.fly.tilt = value(L"camera", L"tilt", 25, -30, 80);
@@ -324,18 +337,18 @@ Config readIni() {
     return c;
 }
 
-// A file from before 0.3.0 gets the KayouMini's lines. Rates, camera and controls stay as they are.
+// A file from before 0.6.0 gets the lines it lacks. Rates, camera and controls stay as they are.
 void upgrade(const Config& c) {
     char t[64];
-    text(L"drone", L"weight", L"", t, sizeof(t));
+    text(L"drone", L"flight", L"", t, sizeof(t));
     if (*t) return;
     settings::lines(c, [](const char* section, const char* key, const std::string& t) {
-        if (strcmp(section, "drone") && strcmp(section, "tune")) return;
+        if (strcmp(section, "drone") && strcmp(section, "direct") && strcmp(section, "tune")) return;
         const auto wide = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };
         WritePrivateProfileStringW(wide(section).c_str(), wide(key).c_str(), wide(t).c_str(), g_ini);
     });
     WritePrivateProfileStringW(L"drone", L"power", nullptr, g_ini);
-    log("the drone is a KayouMini 2.5 now, with its tune: the ini's power line is gone, weight and thrust are there instead");
+    log("flight is direct again, as in 0.2.0. The simulated KayouMini is on the menu's Drone page");
 }
 
 // ---- the menu's pictures and letters ---------------------------------------------------------------------------------
@@ -655,7 +668,7 @@ DWORD tick() {
         g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
         pKeysOn(onKey);
         g_pilot.sit();
-        log("in the race's drone");
+        log("in the race's drone, %s flight", g_config.fly.quad.simulated ? "simulated" : "direct");
     }
     const LONGLONG from = Cost::clock();
     if (!exists(g_game.drone)) return leave(false), 0;

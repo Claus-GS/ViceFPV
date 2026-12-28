@@ -49,10 +49,11 @@ static void hold(uint16_t pad, int n) { S->pad = pad, frames(n), S->pad = 0, fra
 
 int main() {
     setvbuf(stdout, nullptr, _IONBF, 0);
-    // an ini from 0.1.0 or 0.2.0
+    // an ini that began in 0.1.0 and went through 0.3.0 to 0.5.0, as the first player's did
     DeleteFileW(L"ViceDrone.ini");
-    WritePrivateProfileStringW(L"drone", L"power", L"7", L".\\ViceDrone.ini");
-    WritePrivateProfileStringW(L"drone", L"top_speed", L"140", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"weight", L"85", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"thrust", L"663", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"rates", L"roll", L"70 670 0", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceDrone.ini");
@@ -67,8 +68,8 @@ int main() {
 
     g_tick();
     CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
-    CHECK(ini(L"drone", L"power") == "?" && ini(L"drone", L"weight") == "85" && ini(L"drone", L"top_speed") == "110" && ini(L"tune", L"roll") == "75 134 50" &&
-          ini(L"camera", L"tilt") == "35", "an older file gets the KayouMini, the rest stays");
+    CHECK(ini(L"drone", L"flight") == "direct" && ini(L"direct", L"power") == "7" && ini(L"direct", L"top_speed") == "140" && ini(L"drone", L"weight") == "85" && ini(L"drone", L"top_speed") == "110" && ini(L"tune", L"roll") == "75 134 50" &&
+          ini(L"camera", L"tilt") == "35", "an older file gets the new lines, the rest stays");
     CHECK(S->textures == 11 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
     S->natives = 0, g_tick();
     CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");

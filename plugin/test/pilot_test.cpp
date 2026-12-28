@@ -87,7 +87,28 @@ static void flight() {
     for (int i = 0; i < 150; i++) d.step({1, 0, 0, 0.3f}, c, 0.01f);
     CHECK(near(quad::angles(d.q).y, 55 * quad::kRad, 0.03f), "and leans to its limit");
     c.angle = false;
+    // the direct flight is 0.2.0's: these are the place and the angles its own code gave
+    {
+        const Vec was[] = {{31.866f, -12.468f, -6.451f}, {0.055f, 0.833f, 0.270f},
+                           {62.829f, -33.031f, -6.691f}, {0.590f, 1.517f, 1.455f},
+                           {73.862f, -35.850f, -10.022f}, {0.294f, 1.669f, -0.923f},
+                           {108.641f, -75.381f, -5.959f}, {0.634f, -0.868f, 1.142f},};
+        quad::Drone o;
+        o.reset({}, 0.5f);
+        for (int i = 0; i < 600; i++) {
+            const float t = float(i) / 60;
+            o.step({0.5f * std::sin(t * 2), 0.4f * std::cos(t * 3), 0.3f * std::sin(t * 5), 0.5f + 0.4f * std::sin(t)}, c, 1 / 60.f);
+            if (i % 150 == 149) CHECK(quad::length(o.at - was[i / 150 * 2]) < 0.05f && quad::length(quad::angles(o.q) - was[i / 150 * 2 + 1]) < 0.01f, "flies as 0.2.0 did");
+        }
+        CHECK(!c.simulated, "and it is the one you start with");
+    }
     // the top speed set is the one it has
+    d.reset({}, 0);
+    d.q = quad::turn({-std::acos(1 / c.power), 0, 0});
+    for (int i = 0; i < 3000; i++) d.step({0, 0, 0, 1}, c, 0.01f), d.speed.z = 0;
+    CHECK(near(quad::length(d.speed), c.quick, 1.5f), "top speed");
+    // ---- the simulated one
+    c.simulated = true;
     d.reset({}, 0);
     c.angle = true, c.angleMost = 80;
     float quick = 0;
@@ -113,6 +134,15 @@ static void flight() {
     const auto climb = [&](float grams) { quad::Setup h = c; h.weight = grams; quad::Drone e; e.reset({}, 0); for (int i = 0; i < 50; i++) e.step({0, 0, 0, 1}, h, 0.01f); return e.speed.z; };
     CHECK(climb(85) > climb(120) * 1.25f, "heavier climbs slower");
     CHECK(near(c.ratio(), 7.8f, 0.01f), "7.8 to 1");
+    // moving, it keeps the lift it hovers on
+    {
+        quad::Drone e;
+        quad::Setup h = c;
+        h.angle = true, h.angleMost = 40, e.reset({}, 0);
+        for (int i = 0; i < 300; i++) e.step({0, 1, 0, 0.45f}, h, 0.01f);
+        CHECK(e.speed.z > 1.5f && e.speed.y > 10, "forward at under half throttle it still climbs");
+    }
+    c.simulated = false;
     // the same flight at 30 and 240 frames a second
     auto at = [&](float dt) { quad::Drone e; e.reset({}, 0); for (int i = 0, n = int(std::lround(1 / dt)); i < n; i++) e.step({0.1f, 0.2f, 0, 0.5f}, c, dt); return e.at; };
     CHECK(quad::length(at(1 / 30.f) - at(1 / 240.f)) < 0.5f, "the frame rate doesn't change the flight");
@@ -291,7 +321,8 @@ static void menuTest() {
         float shape_of_window() const { return 16 / 9.f; }
     } none;
     settings::Config d;
-    for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
+    for (bool sim : {false, true}) for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
+        d.fly.quad.simulated = sim;
         Menu o;
         o.open(), o.go(page, 0);
         for (int i = 0; i < row; i++) in.press = DOWN, o.frame(in, d);
@@ -302,7 +333,8 @@ static void menuTest() {
     CHECK(!none.outside && !none.small, "all of it inside the panel");
     CHECK(panel::scroll(0, 12, 13) == 5 && panel::scroll(5, 5, 13) == 5 && panel::scroll(5, 4, 13) == 4 && panel::scroll(3, 0, 5) == 0, "the cursor's row is always shown");
     // every foot line fits as it is, and so does what is beside it
-    for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) {
+    for (bool sim : {false, true}) for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) {
+        d.fly.quad.simulated = sim;
         Menu o;
         struct Texts : None { std::vector<std::string> all; void text(const char* t, float, float, float size, uint32_t, int, panel::Font f) { if (f == panel::SMALL && size < 14.99f / 720) all.push_back(t); } } texts;
         o.open(), o.go(page, 0);
@@ -312,11 +344,13 @@ static void menuTest() {
     }
     CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.weight >= 40 && d.fly.quad.thrust <= 8000 && d.fly.lens <= 130, "within limits");
     // top speed goes by 5 km/h; the drone's row brings the KayouMini back
-    m.go(1, 3), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
+    c.fly.quad.simulated = true, m.go(1, 4), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
     CHECK(std::lround(c.fly.quad.topSpeed * 3.6f) == 145, "145 km/h");
     CHECK(!settings::kayouMini(c), "no KayouMini any more");
-    m.go(2, 0), press(RIGHT), CHECK(c.fly.quad.tuneRoll.p == 76, "roll P 76");
-    m.go(1, 0), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
+    m.go(2, 1), press(RIGHT), CHECK(c.fly.quad.tuneRoll.p == 76, "roll P 76");
+    m.go(1, 1), press(OK), CHECK(settings::kayouMini(c), "Cross: all of it again");
+    m.go(1, 0), press(RIGHT), CHECK(!c.fly.quad.simulated, "direct flight again");
+    press(DOWN), press(RIGHT), CHECK(c.fly.quad.power == 7.5f, "with its own power");
     // a stick: pitch by moving CH4 down; yaw gets CH2
     m.go(4, 1), press(OK), run(0.3f);
     CHECK(m.binding(), "waits for the stick");

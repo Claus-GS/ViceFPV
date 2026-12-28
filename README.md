@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-0.1.0 and 0.2.0 have been flown in the game. **The flight of 0.3.0, the cross of 0.4.0 and the menu of 0.5.0 have not yet:** they pass their tests outside it.
+The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the simulated flight as it is since 0.6.0. It passes its tests outside the game.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.5.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.6.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -27,9 +27,11 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 
 Your pad's buttons still work, for restarting or leaving a race. Without a radio the races are as they always were.
 
-## The drone
+## The flight
 
-A [KayouMini 2.5](https://kayou-frames.com/en/kayoumini-2-5.html): 1103 8000 kV motors, Gemfan 2520 props, 2S.
+**Direct** is the default: it turns as your rates say and pushes as the throttle says, with real gravity, momentum and drag.
+**Simulated**, on the menu's Drone page, works it out from motors, weight and Betaflight's PIDs instead. Its drone is a
+[KayouMini 2.5](https://kayou-frames.com/en/kayoumini-2-5.html): 1103 8000 kV motors, Gemfan 2520 props, 2S.
 
 | From its page | |
 |---|---|
@@ -47,8 +49,8 @@ they are left out, as are throttle boost and anti gravity.
 The menu looks and works like ViceUnleashed's. It has five pages, and what you change counts at once:
 
 - **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
-- **Drone:** weight, thrust, top speed, gravity. Cross on the first row brings the KayouMini 2.5 back.
-- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle.
+- **Drone:** direct or simulated flight, power, top speed, gravity. In simulated flight also weight and thrust.
+- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle. For simulated flight only.
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
   and keys for the menu and for switching the radio off and on.

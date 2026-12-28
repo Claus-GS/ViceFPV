@@ -120,8 +120,8 @@ private:
     enum class Wait { NONE, LET_GO, READY };
     static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Tune", "Camera", "Controls"};
     static constexpr const char* kPageIcons[kPages] = {"rates", "drone", "tune", "camera", "controls"};
-    static constexpr const char* kPageTips[kPages] = {"How fast it turns, acro or angle", "Weight, thrust, top speed and gravity",
-                                                      "Betaflight's P, I and D, TPA and idle", "FPV view, tilt, center cross",
+    static constexpr const char* kPageTips[kPages] = {"How fast it turns, acro or angle", "Direct or simulated flight, power, speed",
+                                                      "P, I and D, for simulated flight only", "FPV view, tilt, center cross",
                                                       "Sticks, arm switch, buttons and keys"};
 
     void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
@@ -185,6 +185,13 @@ private:
             flip("Flight mode", "Acro holds its angle, Angle levels itself", q.angle, u.angle, "Angle", "Acro");
             number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, "\u00B0");
         } else if (page_ == 1) {
+            flip("Flight", "Direct is smooth. Simulated has motors and PIDs", q.simulated, u.simulated, "Simulated", "Direct");
+            if (!q.simulated) {
+                number("Power", "Thrust to weight. Higher climbs harder", q.power, 0.5f, 1.5f, 20, u.power, " : 1");
+                number("Top speed", "Level and flat out", q.quick, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.quick, " km/h", 3.6f);
+                number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
+                return v;
+            }
             v.push_back({"Drone", settings::kayouMini(c) ? "KayouMini 2.5" : "Your own", "Puts the KayouMini 2.5 and its tune back", DRONE, false});
             number("Weight", "With the battery. Heavier climbs and turns slower", q.weight, 5, 40, 1000, u.weight, " g");
             number("Thrust", "All four motors at full throttle", q.thrust, 20, 100, 8000, u.thrust, " g");
@@ -192,6 +199,8 @@ private:
             number("Top speed", "Level and flat out", q.topSpeed, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.topSpeed, " km/h", 3.6f);
             number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
         } else if (page_ == 2) {
+            flip("Flight", "The tune only counts in simulated flight", q.simulated, u.simulated, "Simulated", "Direct");
+            if (!q.simulated) return v;
             struct Axis { const char *p, *i, *d; quad::Pid& t; const quad::Pid& u; };
             for (const Axis& x : {Axis{"Roll P", "Roll I", "Roll D", q.tuneRoll, u.tuneRoll}, Axis{"Pitch P", "Pitch I", "Pitch D", q.tunePitch, u.tunePitch},
                                   Axis{"Yaw P", "Yaw I", "Yaw D", q.tuneYaw, u.tuneYaw}}) {

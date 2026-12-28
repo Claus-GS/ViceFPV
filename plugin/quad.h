@@ -71,11 +71,15 @@ struct Pid {
     float p = 0, i = 0, d = 0;  // as in Betaflight
 };
 
-// The drone it starts as: a KayouMini 2.5 (kayou-frames.com): 1103 8000 kV, Gemfan 2520 props, 2S. Its page gives the thrust
+// The simulated drone is a KayouMini 2.5 (kayou-frames.com): 1103 8000 kV, Gemfan 2520 props, 2S. Its page gives the thrust
 // to weight (7.8), the Betaflight 4.4 tune, the TPA and the idle. 85 g is a built one with its battery (rotorbuilds.com/build/33471).
 // The page has no top speed: 110 km/h is what the motor's and the props' numbers come to. PROP is from those as well.
 struct Setup {
     Rate roll, pitch, yaw;
+    // How it flies. False: the direct flight of 0.1.0 and 0.2.0, with these two. True: the simulated KayouMini, with the rest.
+    bool simulated = false;
+    float power = 7;              // the most thrust over the weight
+    float quick = 140 / 3.6f;     // m/s, level and flat out
     float weight = 85;            // grams, ready to fly
     float thrust = 663;           // grams, all four motors, standing still
     float topSpeed = 110 / 3.6f;  // m/s, level and flat out
@@ -90,7 +94,8 @@ struct Setup {
     float ratio() const { return thrust / weight; }
 };
 
-// A rigid body with four motors, flown by Betaflight's rate controller: its P, I and D with their scales, I-term relax, TPA on
+// Two ways to fly. The direct one turns as the sticks say and pushes as the throttle says. The simulated one is a rigid body
+// with four motors, flown by Betaflight's rate controller: its P, I and D with their scales, I-term relax, TPA on
 // D, the X mixer with air mode, and the limits on what each axis may ask for. What only fights a real gyro's noise is left out.
 class Drone {
 public:
@@ -98,13 +103,46 @@ public:
     Quat q;
 
     void reset(Vec where, float yaw, Vec v = {}) {
-        at = where, speed = v, q = heading(yaw), spin_ = {};
+        at = where, speed = v, q = heading(yaw), spin_ = {}, thrust_ = 0, room_ = 1;
         for (float& m : motor_) m = 0;
         for (Axis& a : axis_) a = {};
     }
 
     void step(const Sticks& s, const Setup& c, float time) {
         if (!(time > 0)) return;
+        if (c.simulated) simulate(s, c, time);
+        else direct(s, c, time);
+    }
+    Vec spin() const { return spin_; }  // body axes, radians a second
+
+private:
+    // As flown and liked in 0.2.0: pilot_test.cpp holds it to that.
+    void direct(const Sticks& s, const Setup& c, float time) {
+        constexpr float kStep = 0.004f, kTurnLag = 0.025f, kMotorLag = 0.035f;
+        const int n = std::max(1, int(std::ceil(time / kStep)));
+        const float dt = time / float(n), g = kG * c.gravity;
+        // More thrust per bit of stick the higher it is, as props do; a little at zero keeps it steerable (air mode).
+        const float t = std::clamp(s.throttle, 0.f, 1.f);
+        const float push = kG * c.power * (0.01f + 0.99f * t * (0.35f + 0.65f * t));
+        // Drag is what makes the wanted top speed come out: level flight at full thrust.
+        const float drag = kG * std::sqrt(std::max(c.power * c.power - 1, 0.1f)) / (c.quick * c.quick);
+        for (int i = 0; i < n; i++) {
+            Vec want{-rate(s.pitch, c.pitch), rate(s.roll, c.roll), -rate(s.yaw, c.yaw)};
+            if (c.angle) {
+                const Vec now = angles(q);
+                want.x = std::clamp((-s.pitch * c.angleMost * kRad - now.x) * 9, -12.f, 12.f);
+                want.y = std::clamp((s.roll * c.angleMost * kRad - now.y) * 9, -12.f, 12.f);
+            }
+            spin_ = spin_ + (want - spin_) * (1 - std::exp(-dt / kTurnLag));
+            thrust_ += (push - thrust_) * (1 - std::exp(-dt / kMotorLag));
+            q = unit(q * turn(spin_ * dt));
+            const Vec a = up(q) * thrust_ - Vec{0, 0, g} - speed * (drag * length(speed));
+            speed = speed + a * dt;
+            at = at + speed * dt;
+        }
+    }
+
+    void simulate(const Sticks& s, const Setup& c, float time) {
         const int n = std::max(1, int(std::ceil(time / kStep)));
         const float dt = time / float(n), g = kG * c.gravity, kg = c.weight / 1000;
         const float each = c.thrust / 1000 * kG / 4, drag = dragOf(c);
@@ -134,7 +172,7 @@ public:
             const float range = most - least, fit = range > 1 ? 1 / range : 1;
             room_ = std::clamp((1 - range) / 0.15f, 0.f, 1.f);  // no more I while the motors are at their ends
             const float lift = std::clamp(throttle, -least * fit, 1 - most * fit);
-            // The thrust: with the square of the prop's speed, and less the faster it already flies that way.
+            // The thrust: with the square of the prop's speed, and less as it flies that way nearly as fast as the props push air.
             const Vec u = up(q);
             const float through = dot(speed, u);
             Vec torque;
@@ -144,8 +182,7 @@ public:
                 const float more = (to - motor_[m]) * motorLag;
                 motor_[m] += more;
                 const float here = through + spin_.x * kArmY * kY[m] - spin_.y * kArmX * kX[m];
-                const float slip = motor_[m] - std::max(here / c.prop, -0.35f);
-                const float f = each * motor_[m] * std::max(slip, 0.f);
+                const float f = each * pull(motor_[m], here / c.prop);
                 all += f;
                 torque = torque + Vec{f * kArmY * kY[m], -f * kArmX * kX[m], (each * motor_[m] * motor_[m] * kSpinArm + kRotor * more / dt) * kTurn[m]};
             }
@@ -156,9 +193,6 @@ public:
             at = at + speed * dt;
         }
     }
-    Vec spin() const { return spin_; }  // body axes, radians a second
-
-private:
     static constexpr float kStep = 0.0005f, kMotorLag = 0.02f;
     static constexpr float kMotor = 0.0046f;                  // kg: a 1103 and its prop
     static constexpr float kArmX = 0.041f, kArmY = 0.036f;    // m: the motors' places, a squished X for 65 mm props
@@ -185,20 +219,24 @@ private:
         }
     };
 
+    // SPIN: the prop's speed, a part of its most. THROUGH: the air's through it, a part of what stops it pulling at full speed.
+    static float pull(float spin, float through) {
+        return through <= 0 ? spin * spin : std::max(spin * spin - through * through, 0.f);
+    }
     // The drag that makes the wanted top speed come out: level, flat out, with what the props still pull at that speed.
     static float dragOf(const Setup& c) {
         const float most = kG * c.ratio(), v = std::min(c.topSpeed, c.prop / 1.05f);
         float low = 0, high = kPi / 2;
-        const auto pull = [&](float lean) { return most * std::max(0.f, 1 - v * std::sin(lean) / c.prop); };
+        const auto lift = [&](float lean) { return most * pull(1, v * std::sin(lean) / c.prop); };
         for (int i = 0; i < 16; i++) {
             const float lean = (low + high) / 2;
-            (pull(lean) * std::cos(lean) > kG * c.gravity ? low : high) = lean;
+            (lift(lean) * std::cos(lean) > kG * c.gravity ? low : high) = lean;
         }
-        return std::max(pull(low) * std::sin(low) / (v * v), 0.0005f);
+        return std::max(lift(low) * std::sin(low) / (v * v), 0.0005f);
     }
 
     Vec spin_;
-    float motor_[4] = {}, room_ = 1;
+    float thrust_ = 0, motor_[4] = {}, room_ = 1;
     Axis axis_[3];
 };
 

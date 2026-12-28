@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.6.0
+
+- Flight is direct again, exactly as in 0.2.0, with its power and top speed. That is the default, also for an ini from 0.3.0 to 0.5.0.
+- The KayouMini simulation of 0.3.0 is an option on the menu's Drone page ("Flight"). It lost nearly all its lift as soon as it moved,
+  so it sank in forward flight and climbed weakly: fixed there.
+
 ## 0.5.0
 
 - The menu looks and works like ViceUnleashed's: the sunset, a first page with Rates, Drone, Tune, Camera and Controls, sliders

@@ -150,6 +150,8 @@ void lines(const Config& c, F each) {
     const auto pid = [](const quad::Pid& t) { return number(t.p) + " " + number(t.i) + " " + number(t.d); };
     each("tune", "roll", pid(q.tuneRoll)), each("tune", "pitch", pid(q.tunePitch)), each("tune", "yaw", pid(q.tuneYaw));
     each("tune", "tpa", number(q.tpa)), each("tune", "idle", number(q.idle));
+    each("drone", "flight", std::string(q.simulated ? "simulated" : "direct"));
+    each("direct", "power", number(q.power)), each("direct", "top_speed", number(std::round(q.quick * 3.6f)));
     each("drone", "weight", number(q.weight)), each("drone", "thrust", number(q.thrust)), each("drone", "top_speed", number(std::round(q.topSpeed * 3.6f)));
     each("drone", "gravity", number(q.gravity));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
