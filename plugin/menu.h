@@ -69,8 +69,8 @@ public:
             look.status = in.radio ? std::string("Radio connected, the drone waits") : std::string(in.missing);
             look.statusColor = in.radio ? panel::kGood : panel::kWarn;
             const int p = settings::preset(c);
-            const std::string values[kPages] = {p < 0 ? "Your own" : settings::kPresets[p].name, settings::kayouMini(c) ? "KayouMini 2.5" : "Your own",
-                                                "", c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
+            const std::string values[kPages] = {p < 0 ? "Your own" : settings::kPresets[p].name, settings::model(c) < 0 ? "Your own" : settings::kModels[settings::model(c)].name,
+                                                c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
             for (int i = 0; i < kPages; i++) shown.push_back({Kind::PAGE, kPageNames[i], values[i], kPageTips[i], kPageIcons[i]});
             look.hints = {{'a', "Open"}, {'b', "Close"}};
         } else {
@@ -82,12 +82,12 @@ public:
                 look.note = "Wait 6 seconds to leave it as it was";
             } else {
                 if (r.kind == SWITCH && isOnOff(r)) look.hints = {{'a', "Change"}};
-                else if (r.kind == DRONE) look.hints = {{'a', "Select"}};
+                else if (r.kind == FEEL) look.hints = {{'a', "Select"}};
                 else if (r.kind >= AXIS) look.hints = {{'a', "Set"}};
                 look.hints.push_back({'b', "Back"});
                 if (r.kind == AXIS) look.hints.push_back({'<', "Reverse"});
                 else if (r.step && !(r.kind == SWITCH && isOnOff(r))) look.hints.push_back({'<', "Change"});
-                if (r.kind != DRONE) look.hints.push_back({'x', "Default"});
+                if (r.kind != FEEL) look.hints.push_back({'x', "Default"});
             }
             if (binding()) shown[size_t(row_[page_])].tip = ask(r);
         }
@@ -105,10 +105,10 @@ public:
     int page() const { return page_; }
     int row() const { return row_[page_]; }
     void go(int page, int row) { page_ = page, row_[page] = row, first_ = 0; }
-    static constexpr int kPages = 5, kControls = 4, kHome = kPages;  // (the first page, which leads to the others)
+    static constexpr int kPages = 4, kControls = 3, kHome = kPages;  // (the first page, which leads to the others)
 
 private:
-    enum Kind { NUMBER, SWITCH, PRESET, MODEL, DRONE, AXIS, ARM, KEY, PAD };
+    enum Kind { NUMBER, SWITCH, PRESET, MODEL, FEEL, AXIS, ARM, KEY, PAD };
     struct Row {
         const char* name;
         std::string value;
@@ -124,10 +124,10 @@ private:
         uint32_t* pad = nullptr;
     };
     enum class Wait { NONE, LET_GO, READY };
-    static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Tune", "Camera", "Controls"};
-    static constexpr const char* kPageIcons[kPages] = {"rates", "drone", "tune", "camera", "controls"};
+    static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Camera", "Controls"};
+    static constexpr const char* kPageIcons[kPages] = {"rates", "drone", "camera", "controls"};
     static constexpr const char* kPageTips[kPages] = {"How fast it turns, acro or angle", "Whoop to 7 inch, or your own",
-                                                      "P, I and D, for the motor simulation only", "FPV view, tilt, center cross",
+                                                      "FPV view, tilt, center cross",
                                                       "Sticks, arm switch, buttons and keys"};
 
     void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
@@ -191,41 +191,16 @@ private:
             flip("Flight mode", "Acro holds its angle, Angle levels itself", q.angle, u.angle, "Angle", "Acro");
             number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, "\u00B0");
         } else if (page_ == 1) {
-            const auto simulation = [&] {
-                flip("Motor simulation", "An experiment: a KayouMini by its weight and PIDs", q.simulated, u.simulated, "On", "Off");
-            };
-            if (!q.simulated) {
-                const int m = settings::model(c);
-                v.push_back({"Drone", m < 0 ? "Your own" : settings::kModels[m].name,
-                             m < 0 ? "Left or right: a ready one. Your changes go" : settings::kModels[m].about, MODEL, true});
-                number("Power", "Thrust to weight. Higher climbs harder", q.power, 0.5f, 1.5f, 20, u.power, " : 1");
-                number("Top speed", "Level and flat out", q.quick, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.quick, " km/h", 3.6f);
-                number("Turn delay", "Small drones follow the sticks sooner", q.turnLag, 5, 10, 100, u.turnLag, " ms");
-                number("Motor delay", "Small props speed up sooner", q.pushLag, 5, 10, 150, u.pushLag, " ms");
-                number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
-                simulation();
-                return v;
-            }
-            v.push_back({"Drone", settings::kayouMini(c) ? "KayouMini 2.5" : "Your own", "Puts the KayouMini 2.5 and its tune back", DRONE, false});
-            number("Weight", "With the battery. Heavier climbs and turns slower", q.weight, 5, 40, 1000, u.weight, " g");
-            number("Thrust", "All four motors at full throttle", q.thrust, 20, 100, 8000, u.thrust, " g");
-            v.back().value += "  (" + settings::number(std::round(q.ratio() * 10) / 10) + " : 1)";
-            number("Top speed", "Level and flat out", q.topSpeed, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.topSpeed, " km/h", 3.6f);
+            const int m = settings::model(c);
+            v.push_back({"Drone", m < 0 ? "Your own" : settings::kModels[m].name,
+                         m < 0 ? "Left or right: a ready one. Your changes go" : settings::kModels[m].about, MODEL, true});
+            number("Power", "Thrust to weight. Higher climbs harder", q.power, 0.5f, 1.5f, 20, u.power, " : 1");
+            number("Top speed", "Level and flat out", q.quick, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.quick, " km/h", 3.6f);
+            number("Turn delay", "Lower follows the sticks sooner, and twitchier", q.turnLag, 5, 10, 100, u.turnLag, " ms");
+            number("Motor delay", "Small props speed up sooner", q.pushLag, 5, 10, 150, u.pushLag, " ms");
             number("Gravity", "1 is real. Lower floats more", q.gravity, 0.1f, 0.2f, 3, u.gravity, "");
-            simulation();
+            v.push_back({"Original feel", settings::isOriginalFeel(c) ? "in use" : "put it back", "Drone, rates and camera as they first were", FEEL, false});
         } else if (page_ == 2) {
-            flip("Motor simulation", "The tune only counts with this on", q.simulated, u.simulated, "On", "Off");
-            if (!q.simulated) return v;
-            struct Axis { const char *p, *i, *d; quad::Pid& t; const quad::Pid& u; };
-            for (const Axis& x : {Axis{"Roll P", "Roll I", "Roll D", q.tuneRoll, u.tuneRoll}, Axis{"Pitch P", "Pitch I", "Pitch D", q.tunePitch, u.tunePitch},
-                                  Axis{"Yaw P", "Yaw I", "Yaw D", q.tuneYaw, u.tuneYaw}}) {
-                number(x.p, "How hard it goes for the turn you ask for", x.t.p, 1, 10, 200, x.u.p, "");
-                number(x.i, "How firmly it holds its angle", x.t.i, 1, 0, 250, x.u.i, "");
-                number(x.d, "Brakes the turn. Too little and it overshoots", x.t.d, 1, 0, 150, x.u.d, "");
-            }
-            number("TPA", "Less D at high throttle", q.tpa, 5, 0, 100, u.tpa, " %");
-            number("Motor idle", "How fast the props turn at zero throttle", q.idle, 0.5f, 2, 20, u.idle, " %");
-        } else if (page_ == 3) {
             flip("FPV camera", "Off: the game's own view", c.fly.camera, true, "On", "Off");
             number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, "\u00B0");
             number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, "\u00B0");
@@ -275,8 +250,8 @@ private:
                 settings::take(c, settings::kModels[m == RESET ? 0 : p < 0 ? (way > 0 ? 0 : n - 1) : (p + way + n) % n]);
                 break;
             }
-            case DRONE:
-                if (m == OK || m == RESET) settings::makeKayouMini(c);
+            case FEEL:
+                if (m == OK) settings::originalFeel(c);
                 break;
             case AXIS:
                 if (m == RESET) settings::bind(c, r.which, r.which), c.back[r.which] = false;

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+- Flies at the right pace when the game doesn't let mods into every frame. It lost that time before. With every frame there, nothing changes.
+- "Original feel" on the Drone page puts drone, rates and camera back to 0.2.0's with one press.
+- The motor simulation and its Tune page are gone, and their lines leave the ini. All drones fly by 0.2.0's sums.
+- The log says what was flown, after each change too, and how many of the game's frames ViceDrone got.
+
 ## 0.9.0
 
 - The menu's Controls page shows both sticks and all eight channels moving again, and each stick's row has its bar back in the middle.

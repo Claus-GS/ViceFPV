@@ -40,7 +40,7 @@ static void frames(int n) {
         }
         S->text[0] = 0;
         g_tick();
-        for (int k = 0; k < 3; k++) S->at[k] += S->v[k] * S->dt;
+        for (int k = 0; k < 3; k++) S->at[k] += S->v[k] * S->dt * float(1 + S->skip);
     }
 }
 
@@ -54,6 +54,8 @@ int main() {
     WritePrivateProfileStringW(L"drone", L"weight", L"85", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"drone", L"thrust", L"663", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"drone", L"flight", L"simulated", L".\\ViceDrone.ini");
+    WritePrivateProfileStringW(L"tune", L"roll", L"75 134 50", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"rates", L"roll", L"70 670 0", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"radio", L"channels", L"AETR", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"camera", L"tilt", L"35", L".\\ViceDrone.ini");
@@ -68,9 +70,10 @@ int main() {
 
     g_tick();
     CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
-    CHECK(ini(L"drone", L"flight") == "direct" && ini(L"direct", L"power") == "7" && ini(L"direct", L"top_speed") == "140" && ini(L"drone", L"weight") == "85" && ini(L"drone", L"top_speed") == "110" && ini(L"tune", L"roll") == "75 134 50" &&
+    CHECK(ini(L"direct", L"power") == "7" && ini(L"direct", L"top_speed") == "140" && ini(L"direct", L"turn") == "25" && ini(L"drone", L"gravity") == "1" &&
           ini(L"camera", L"tilt") == "35", "an older file gets the new lines, the rest stays");
-    CHECK(S->textures == 11 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
+    CHECK(ini(L"drone", L"flight") == "?" && ini(L"drone", L"weight") == "?" && ini(L"drone", L"top_speed") == "?" && ini(L"tune", L"roll") == "?", "the simulation's lines are gone");
+    CHECK(S->textures == 9 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
     S->natives = 0, g_tick();
     CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");
     S->seat = 100, g_tick(), S->natives = 0, g_tick();
@@ -107,6 +110,17 @@ int main() {
     type(VK_F7), g_ch[2] = 0, frames(3), g_ch[2] = 1300, frames(20);
     CHECK(S->cam && S->moves > 10, "F7 again: the radio");
 
+    // frames the game doesn't let us into: it turns as far in the same time
+    {
+        const auto turned = [](int skip, int ticks) {
+            S->skip = skip, g_ch[3] = 1024, frames(20);
+            const float from = S->rot[2];
+            g_ch[3] = 1300, frames(ticks), g_ch[3] = 1024, S->skip = 0, frames(5);
+            return std::fabs(S->rot[2] - from);
+        };
+        const float all = turned(0, 24), half = turned(1, 12);
+        CHECK(all > 0.05f && std::fabs(half - all) < 0.12f * all, "every other frame missing: the same turn");
+    }
     // the cross
     S->rects = 0, frames(1);
     CHECK(S->rects == 4, "a cross in the middle of the picture");
@@ -116,7 +130,7 @@ int main() {
     hold(0x0208, 20);
     CHECK(!S->panels, "nor both for a moment");
     S->moves = 0, hold(0x0208, 40);
-    CHECK(S->images && S->images % 6 == 0, "its banner and five icons");
+    CHECK(S->images && S->images % 5 == 0, "its banner and four icons");
     CHECK(S->panels && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
     S->moves = 0, frames(20);
     CHECK(!S->moves && std::fabs(S->rot[0]) + std::fabs(S->rot[1]) < 0.01f && S->v[2] == 0, "the drone waits, level");

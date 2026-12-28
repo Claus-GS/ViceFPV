@@ -112,7 +112,7 @@ inline int preset(const Config& c) {  // -1: the player's own
 }
 
 // ---- drones, for the direct flight ----------------------------------------------------------------------------------------
-// All fly by the same sums (Drone::direct), so each is as steady as the first. (M) is the maker's figure, (R) a real build's.
+// All fly by the same sums (Drone::step), so each is as steady as the first. (M) is the maker's figure, (R) a real build's.
 // The rest is worked out here from size, motors and weight.
 
 struct Model { const char* name; const char* about; float power, kmh, turnLag, pushLag; };
@@ -153,20 +153,16 @@ inline void take(Config& c, const Model& m) {
     q.power = m.power, q.quick = m.kmh / 3.6f, q.turnLag = m.turnLag, q.pushLag = m.pushLag;
 }
 
-// The simulated drone and its tune are a KayouMini 2.5's, as quad.h has it. (Gravity, rates and mode aren't the drone's.)
-inline bool kayouMini(const Config& c) {
-    static const quad::Setup u;
-    const quad::Setup& q = c.fly.quad;
-    const auto like = [](float a, float b) { return std::fabs(a - b) < 0.05f; };
-    const auto tune = [&](const quad::Pid& a, const quad::Pid& b) { return like(a.p, b.p) && like(a.i, b.i) && like(a.d, b.d); };
-    return like(q.weight, u.weight) && like(q.thrust, u.thrust) && like(q.topSpeed, u.topSpeed) && like(q.prop, u.prop) && like(q.tpa, u.tpa) &&
-           like(q.idle, u.idle) && tune(q.tuneRoll, u.tuneRoll) && tune(q.tunePitch, u.tunePitch) && tune(q.tuneYaw, u.tuneYaw);
+// The feel of 0.2.0: drone, rates, gravity and camera as they come. (The cross and the controls aren't part of it.)
+inline void originalFeel(Config& c) {
+    const bool cross = c.fly.cross;
+    c.fly = {}, c.fly.cross = cross;
 }
-inline void makeKayouMini(Config& c) {
-    static const quad::Setup u;
-    quad::Setup& q = c.fly.quad;
-    q.weight = u.weight, q.thrust = u.thrust, q.topSpeed = u.topSpeed, q.prop = u.prop, q.tpa = u.tpa, q.idle = u.idle;
-    q.tuneRoll = u.tuneRoll, q.tunePitch = u.tunePitch, q.tuneYaw = u.tuneYaw;
+inline bool isOriginalFeel(const Config& c) {
+    static const pilot::Settings u;
+    const quad::Setup& q = c.fly.quad;
+    return model(c) == 0 && preset(c) == 0 && !q.angle && std::fabs(q.gravity - 1) < 0.005f && c.fly.camera == u.camera && c.fly.hide == u.hide &&
+           std::fabs(c.fly.tilt - u.tilt) < 0.5f && std::fabs(c.fly.lens - u.lens) < 0.5f;
 }
 
 inline std::string number(float v) {  // as short as it goes
@@ -189,13 +185,8 @@ void lines(const Config& c, F each) {
     each("radio", "channels", channelsText(c.at)), each("radio", "reverse", back), each("radio", "arm_channel", std::to_string(c.arm));
     each("rates", "roll", rate(q.roll)), each("rates", "pitch", rate(q.pitch)), each("rates", "yaw", rate(q.yaw));
     each("rates", "mode", std::string(q.angle ? "angle" : "acro")), each("rates", "angle_limit", number(q.angleMost));
-    const auto pid = [](const quad::Pid& t) { return number(t.p) + " " + number(t.i) + " " + number(t.d); };
-    each("tune", "roll", pid(q.tuneRoll)), each("tune", "pitch", pid(q.tunePitch)), each("tune", "yaw", pid(q.tuneYaw));
-    each("tune", "tpa", number(q.tpa)), each("tune", "idle", number(q.idle));
-    each("drone", "flight", std::string(q.simulated ? "simulated" : "direct"));
     each("direct", "power", number(q.power)), each("direct", "top_speed", number(std::round(q.quick * 3.6f)));
     each("direct", "turn", number(q.turnLag)), each("direct", "motors", number(q.pushLag));
-    each("drone", "weight", number(q.weight)), each("drone", "thrust", number(q.thrust)), each("drone", "top_speed", number(std::round(q.topSpeed * 3.6f)));
     each("drone", "gravity", number(q.gravity));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
     each("camera", "fov", number(c.fly.lens)), each("camera", "hide_drone", std::string(c.fly.hide ? "1" : "0"));

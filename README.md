@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the drones added in 0.7.0 and 0.8.0 and the motor simulation as it is since 0.6.0. They pass their tests outside the game.
+The flight is 0.2.0's.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.9.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.10.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -29,7 +29,7 @@ Your pad's buttons still work, for restarting or leaving a race. Without a radio
 
 ## The flight
 
-**Direct** is the default: it turns as your rates say and pushes as the throttle says, with real gravity, momentum and drag.
+It turns as your rates say and pushes as the throttle says, with real gravity, momentum and drag.
 
 The menu's Drone page has these, all flown by the same sums with other numbers. Your rates stay yours.
 
@@ -51,27 +51,12 @@ The menu's Drone page has these, all flown by the same sums with other numbers. 
 less a fifth for the battery's sag. Their Betaflight PIDs don't count here: this flight has no PID loop. The weight counts through the thrust to weight and the delays. The drone you
 see in the game stays the race's own.
 
-**Motor simulation**, an experiment on the same page, works it out from motors, weight and Betaflight's PIDs instead. Its drone is a
-[KayouMini 2.5](https://kayou-frames.com/en/kayoumini-2-5.html): 1103 8000 kV motors, Gemfan 2520 props, 2S.
-
-| From its page | |
-|---|---|
-| Thrust to weight | 7.8 : 1 (663 g at 85 g) |
-| P, I, D | roll 75 134 50, pitch 78 141 57, yaw 75 134 0 |
-| TPA, idle, I-term relax | D 65 % from 1350 us, 7 %, 15 Hz on roll and pitch |
-
-The weight, 85 g with a 2S 420 mAh pack, is [a real build's](https://rotorbuilds.com/build/33471) and within the page's 70 to 100 g.
-**Worked out here, not from the page:** the top speed (110 km/h), the motors' response and how the weight is spread. The page has no
-rates, so yours are used. Its filters, notch and ESC settings fight the noise of a real gyro and motors. There is none here, so
-they are left out, as are throttle boost and anti gravity.
-
 ## Settings
 
-The menu looks and works like ViceUnleashed's. It has five pages, and what you change counts at once:
+The menu looks and works like ViceUnleashed's. It has four pages, and what you change counts at once:
 
 - **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
-- **Drone:** which drone, power, top speed, turn and motor delay, gravity, the motor simulation.
-- **Tune:** Betaflight's P, I and D for each axis, TPA, motor idle. For the motor simulation only.
+- **Drone:** which drone, power, top speed, turn and motor delay, gravity, and one press for the original feel.
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
   and keys for the menu and for switching the radio off and on.

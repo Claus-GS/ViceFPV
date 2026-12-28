@@ -116,6 +116,7 @@ Ent seat() {
 bool exists(Ent e) { return yes(call(0xD1F0E9882BD42914ull, e)); }                  // DOES_ENTITY_EXIST
 uint64_t model(Ent e) { return call(0x6DEF2C9A2589560Cull, e)[0]; }                 // GET_ENTITY_MODEL
 float frameTime() { return number(call(0xEB31C3C7A18DFDD6ull)[0]); }                // GET_FRAME_TIME
+int frameCount() { return static_cast<int>(call(0x030EFF3E882056A7ull)[0]); }       // GET_FRAME_COUNT
 
 struct Game {
     Ent drone;
@@ -164,7 +165,7 @@ struct Game {
 
 const char kDefaults[] =
     "; ViceDrone: the drone races with an FPV radio. The menu (R1 and D-pad right held, or F9, in a drone race) changes\r\n"
-    "; all but the usb and prop lines. What you change here counts from the next drone race on, without a restart.\r\n"
+    "; all but the usb line. What you change here counts from the next drone race on, without a restart.\r\n"
     "\r\n"
     "[radio]\r\n"
     "; The order of the first four channels: A roll, E pitch, T throttle, R yaw. AETR is what ELRS uses.\r\n"
@@ -187,15 +188,7 @@ const char kDefaults[] =
     "angle_limit=55\r\n"
     "\r\n"
     "[drone]\r\n"
-    "; flight=direct is smooth and simple, and uses [direct]. flight=simulated is a KayouMini 2.5 with motors and PIDs, and uses\r\n"
-    "; the lines below and [tune]. Gravity is for both.\r\n"
-    "flight=direct\r\n"
-    "; Weight ready to fly and thrust of all motors in grams, top speed in km/h, gravity (1 is real). prop: the speed at which\r\n"
-    "; the props stop pulling, km/h. These are a KayouMini 2.5's: 1103 8000 kV, 2.5 inch props, 2S.\r\n"
-    "weight=85\r\n"
-    "thrust=663\r\n"
-    "top_speed=110\r\n"
-    "prop=165\r\n"
+    "; 1 is real.\r\n"
     "gravity=1\r\n"
     "\r\n"
     "[direct]\r\n"
@@ -204,14 +197,6 @@ const char kDefaults[] =
     "top_speed=140\r\n"
     "turn=25\r\n"
     "motors=35\r\n"
-    "\r\n"
-    "[tune]\r\n"
-    "; Betaflight's P, I and D. These are Kayou Frames' for the KayouMini. tpa and idle in percent.\r\n"
-    "roll=75 134 50\r\n"
-    "pitch=78 141 57\r\n"
-    "yaw=75 134 0\r\n"
-    "tpa=65\r\n"
-    "idle=7\r\n"
     "\r\n"
     "[camera]\r\n"
     "; fpv=0 keeps the game's own view. Tilt and field of view in degrees.\r\n"
@@ -282,15 +267,6 @@ quad::Rate rates(const wchar_t* key) {
 
 using settings::Config;
 
-void tune(const wchar_t* key, quad::Pid& at) {
-    char t[64];
-    text(L"tune", key, L"", t, sizeof(t));
-    float p, i, d;
-    if (sscanf(t, "%f %f %f", &p, &i, &d) == 3 && std::isfinite(p + i + d))
-        at = {std::clamp(p, 1.f, 250.f), std::clamp(i, 0.f, 250.f), std::clamp(d, 0.f, 250.f)};
-    else if (*t) log("tune: \"%s\" should be three numbers, P, I and D: the KayouMini's are used", t);
-}
-
 Config readIni() {
     Config c;
     char t[64];
@@ -307,22 +283,11 @@ Config readIni() {
     c.fly.quad.angle = !_stricmp(t, "angle");
     c.fly.quad.angleMost = value(L"rates", L"angle_limit", 55, 10, 80);
     quad::Setup& q = c.fly.quad;
-    text(L"drone", L"flight", L"direct", t, sizeof(t));
-    q.simulated = !_stricmp(t, "simulated");
     q.power = value(L"direct", L"power", value(L"drone", L"power", 7, 1.5f, 20), 1.5f, 20);
     q.turnLag = value(L"direct", L"turn", 25, 10, 100), q.pushLag = value(L"direct", L"motors", 35, 10, 150);
     text(L"drone", L"weight", L"", t, sizeof(t));
     // (before 0.3.0 [drone] top_speed was what [direct] top_speed is now)
     q.quick = value(L"direct", L"top_speed", *t ? 140 : value(L"drone", L"top_speed", 140, 30, 300), 30, 300) / 3.6f;
-    if (*t) {
-        const quad::Setup u;
-        q.weight = value(L"drone", L"weight", u.weight, 40, 1000);
-        q.thrust = std::max(value(L"drone", L"thrust", u.thrust, 100, 8000), q.weight * 1.5f);
-        q.topSpeed = value(L"drone", L"top_speed", 110, 30, 300) / 3.6f;
-        q.prop = std::max(value(L"drone", L"prop", 165, 40, 600) / 3.6f, q.topSpeed * 1.2f);
-        q.tpa = value(L"tune", L"tpa", u.tpa, 0, 100), q.idle = value(L"tune", L"idle", u.idle, 2, 20);
-        tune(L"roll", q.tuneRoll), tune(L"pitch", q.tunePitch), tune(L"yaw", q.tuneYaw);
-    }  // (else from before 0.3.0: the simulated drone is the KayouMini, and upgrade() writes that down)
     c.fly.quad.gravity = value(L"drone", L"gravity", 1, 0.2f, 3);
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
     c.fly.tilt = value(L"camera", L"tilt", 25, -30, 80);
@@ -340,28 +305,32 @@ Config readIni() {
     return c;
 }
 
-// A file from before 0.6.0 gets the lines it lacks. Rates, camera and controls stay as they are.
+// Before 0.10.0 there was a motor simulation too: its lines go, and those of the flight that is left are written if they
+// were not there. Rates, camera and controls stay as they are.
 void upgrade(const Config& c) {
     char t[64];
-    text(L"drone", L"flight", L"", t, sizeof(t));
-    if (*t) return;
+    bool old = false;
+    for (const wchar_t* key : {L"flight", L"weight", L"thrust", L"prop"}) text(L"drone", key, L"", t, sizeof(t)), old = old || *t;
+    text(L"direct", L"power", L"", t, sizeof(t));
+    if (!old && *t) return;
     settings::lines(c, [](const char* section, const char* key, const std::string& t) {
-        if (strcmp(section, "drone") && strcmp(section, "direct") && strcmp(section, "tune")) return;
+        if (strcmp(section, "drone") && strcmp(section, "direct")) return;
         const auto wide = [](const std::string& a) { return std::wstring(a.begin(), a.end()); };
         WritePrivateProfileStringW(wide(section).c_str(), wide(key).c_str(), wide(t).c_str(), g_ini);
     });
-    WritePrivateProfileStringW(L"drone", L"power", nullptr, g_ini);
-    log("flight is direct again, as in 0.2.0. The simulated KayouMini is on the menu's Drone page");
+    for (const wchar_t* key : {L"flight", L"weight", L"thrust", L"prop", L"top_speed", L"power"}) WritePrivateProfileStringW(L"drone", key, nullptr, g_ini);
+    WritePrivateProfileStringW(L"tune", nullptr, nullptr, g_ini);
+    if (old) log("the motor simulation and its tune are gone: every drone flies as in 0.2.0");
 }
 
 // ---- the menu's pictures and letters ---------------------------------------------------------------------------------
 
 // ViceHook wants files. They are in the .asi, and are put into the folder ViceDrone beside the ini.
-constexpr const char* kFiles[] = {"banner.png", "icon-rates.png", "icon-rates-on.png", "icon-drone.png", "icon-drone-on.png", "icon-tune.png",
-                                  "icon-tune-on.png", "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png",
+constexpr const char* kFiles[] = {"banner.png", "icon-rates.png", "icon-rates-on.png", "icon-drone.png", "icon-drone-on.png",
+                                  "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png",
                                   "BarlowSemiCondensed-SemiBold.ttf", "BarlowSemiCondensed-Medium.ttf", "Yellowtail-Regular.ttf",
                                   "Barlow-OFL.txt", "Yellowtail-LICENSE.txt"};  // (numbered from 101 in ViceDrone.rc, in this order)
-constexpr int kPictures = 11;
+constexpr int kPictures = 9;
 int g_picture[kPictures];
 int g_font[panel::kFonts];
 
@@ -411,7 +380,7 @@ uint64_t iniTime() {  // when it was last written
 }
 
 // Writes what differs between WAS and NOW. The file's notes and other lines stay.
-void writeIni(const Config& was, const Config& now) {
+bool writeIni(const Config& was, const Config& now) {
     std::vector<std::string> old;
     settings::lines(was, [&](const char*, const char*, const std::string& t) { old.push_back(t); });
     size_t i = 0;
@@ -423,6 +392,7 @@ void writeIni(const Config& was, const Config& now) {
     });
     if (failed) log("ViceDrone.ini can't be written: the changes last until the game closes");
     else if (wrote) log("%d settings saved", wrote);
+    return wrote + failed > 0;
 }
 
 // ---- the script ----------------------------------------------------------------------------------------------------
@@ -436,6 +406,7 @@ menu::Menu g_menu;
 Ent g_other;           // what the player sits in when it isn't the race's drone
 ULONGLONG g_lookAt;    // when to look at the seat, or for the radio, again
 ULONGLONG g_radioAt;
+int g_frame;                  // the game's count at the last look, in the drone
 bool g_wanted = true, g_radioSaid, g_heardSaid;
 RadioPort::Why g_why = RadioPort::Why::NOT_THERE;
 
@@ -513,8 +484,21 @@ void openMenu() {
     g_menu.open(), g_padFree = false, g_onKeys = !g_padWas;
     if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceDrone's menu", kKeyboard | kPadNav);
 }
+const char* droneName() {
+    const int m = settings::model(g_config);
+    return m < 0 ? "the player's own" : settings::kModels[m].name;
+}
+
+// What is flown, for the log: a feel can only be looked into when it is known what it was.
+void sayFlight() {
+    const quad::Setup& q = g_config.fly.quad;
+    log("flying: %s, %.1f to 1, %.0f km/h, turn %.0f ms, motors %.0f ms, gravity %.1f; rates %.0f %.0f %.2f, %.0f %.0f %.2f, %.0f %.0f %.2f%s; camera %.0f up, %.0f wide",
+        droneName(), q.power, q.quick * 3.6f, q.turnLag, q.pushLag, q.gravity, q.roll.center, q.roll.max, q.roll.expo, q.pitch.center, q.pitch.max,
+        q.pitch.expo, q.yaw.center, q.yaw.max, q.yaw.expo, q.angle ? ", angle" : "", g_config.fly.tilt, g_config.fly.lens);
+}
+
 void save() {
-    writeIni(g_saved, g_config);
+    if (writeIni(g_saved, g_config)) sayFlight();
     g_saved = g_config, g_iniTime = iniTime();
 }
 void giveInputBack() {
@@ -571,7 +555,7 @@ void controls(float time) {
 struct Cost {
     LONGLONG began, last;
     double unit, own, most, longest;  // ms
-    int frames, slow, slowEarly;
+    int frames, slow, slowEarly, passed;  // PASSED: the game's frames, also those it didn't let us into
     static LONGLONG clock() { LARGE_INTEGER t; return QueryPerformanceCounter(&t), t.QuadPart; }
     void start() {
         LARGE_INTEGER f;
@@ -590,6 +574,7 @@ struct Cost {
         if (frames < 60) return;
         log("%d frames, %.1f a second; over 25 ms: %d, %d of them in the first 10 s, the longest %.0f ms. This mod: %.0f us a frame, the most %.0f",
             frames, frames * 1000.0 / (double(last - began) * unit), slow, slowEarly, longest, own * 1000 / frames, most * 1000);
+        log("the game let mods into %d of its %d frames (%.0f %%)", frames, passed, 100.0 * frames / std::max(passed, 1));
     }
 };
 Cost g_cost;
@@ -654,11 +639,6 @@ pilot::Radio readRadio(ULONGLONG now) {
     return r;
 }
 
-const char* droneName() {
-    const int m = settings::model(g_config);
-    return g_config.fly.quad.simulated ? "the motor simulation" : m < 0 ? "the player's own" : settings::kModels[m].name;
-}
-
 void leave(bool there) {
     if (!g_game.drone.valid()) return;
     g_pilot.stop(there);
@@ -684,12 +664,12 @@ DWORD tick() {
         g_game.drone = e, g_other = {};
         g_cost.start();
         if (const uint64_t t = iniTime(); t != g_iniTime) g_config = g_saved = readIni(), g_iniTime = t;
-        g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_lookAt = now + 250;
+        g_frame = 0, g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_lookAt = now + 250;
         if (pPreload) pPreload(g_picture, kPictures);
         g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
         pKeysOn(onKey);
         g_pilot.sit();
-        log("in the race's drone: %s", droneName());
+        log("in the race's drone"), sayFlight();
     }
     const LONGLONG from = Cost::clock();
     if (!exists(g_game.drone)) return leave(false), 0;
@@ -698,7 +678,11 @@ DWORD tick() {
         lookAtWindow();
         if (!(seat() == g_game.drone)) return leave(true), 0;
     }
-    const float time = std::clamp(frameTime(), 0.f, 0.5f);
+    // ViceHook runs plugins from one of the game's own scripts, and that one needn't come by in every frame (45 of 60 were
+    // seen). The flight has to go on for the frames in between as well, or it runs slow.
+    const int count = frameCount(), passed = g_frame ? std::clamp(count - g_frame, 1, 8) : 1;
+    g_frame = count, g_cost.passed += passed;
+    const float time = std::clamp(frameTime() * float(passed), 0.f, 0.5f);
     controls(time);
     g_pilot.frame(readRadio(now), g_config.fly, g_wanted, time);
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)

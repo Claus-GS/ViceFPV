@@ -29,7 +29,7 @@ __declspec(dllexport) State* state() { return &S; }
 __declspec(dllexport) void tick() {
     if (!g_host) g_host = ConvertThreadToFiber(nullptr);
     if (!g_fiber) g_fiber = CreateFiber(0, fiber, nullptr);
-    S.waited = 0;
+    S.waited = 0, S.count += 1 + S.skip;
     SwitchToFiber(g_fiber);
 }
 __declspec(dllexport) void runUnload() { if (g_unload) g_unload(); }
@@ -64,7 +64,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
     // the number of cells each native takes, from ViceHook's list (data/natives-1794606036.json)
     static const std::map<uint64_t, size_t> cells{
         {0x6471F11FF69D8A77, 0}, {0xE5D157829F6B52FE, 3}, {0xD1F0E9882BD42914, 2}, {0x6DEF2C9A2589560C, 2},
-        {0xEB31C3C7A18DFDD6, 0}, {0x6C660BB25792A0F9, 3}, {0x3CD34B701F635079, 3}, {0x5ACC207E04945AEF, 2},
+        {0xEB31C3C7A18DFDD6, 0}, {0x030EFF3E882056A7, 0}, {0x6C660BB25792A0F9, 3}, {0x3CD34B701F635079, 3}, {0x5ACC207E04945AEF, 2},
         {0x0121BBE16337CEB2, 6}, {0x6C024422F1CAC1EA, 4}, {0x91692E90E3664484, 4}, {0xB7CB1BED799F158E, 0},
         {0x13D4BE90ACAD1FDA, 0}, {0x15B993B9A8320786, 2}, {0x77262BD6D89991A6, 2}, {0x8D59EC9B56DBFD7D, 2},
         {0x9BE7E061BA0276EC, 2}, {0x9EC7FF3778D6A435, 2}, {0x1B6BD1B0CCD7EE98, 6}, {0x611B6219061182BE, 4},
@@ -83,6 +83,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
         case 0xD1F0E9882BD42914: g_ret[0] = g_args[0] == 200; break;
         case 0x6DEF2C9A2589560C: g_ret[0] = S.seat == 200 ? 0xA63BAA8E11CBBCFFull : 0x1234; break;
         case 0xEB31C3C7A18DFDD6: g_ret[0] = cell(S.dt); break;
+        case 0x030EFF3E882056A7: g_ret[0] = uint64_t(S.count); break;
         case 0x6C660BB25792A0F9: vec(S.at); break;
         case 0x3CD34B701F635079: vec(S.rot); break;
         case 0x5ACC207E04945AEF: g_ret[0] = cell(std::sqrt(S.v[0] * S.v[0] + S.v[1] * S.v[1] + S.v[2] * S.v[2])); break;
