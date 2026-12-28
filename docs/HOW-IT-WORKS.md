@@ -11,11 +11,11 @@ One native ViceHook plugin, `ViceFPV.asi`, with its pictures and fonts inside.
 | `plugin/menu.h`, `plugin/panel.h`, `plugin/settings.h` | The menu, how it looks, and what is set |
 | `plugin/ViceFPV.cpp` | The rest: the game, the ini, the log |
 
-**The flight.** The race's drone stays the game's. Each frame Vice FPV works out where a quad with these sticks would be heading, and gives the
+**The flight.** The race's drone stays the game's. Each frame ViceFPV works out where a quad with these sticks would be heading, and gives the
 drone that speed and rotation. The game still moves it and lets it hit things. When what the game made of a frame is clearly different from what
 it was told, that is taken for a collision and the flight goes on from there.
 
-**Upside down.** The game turns a drone that leans past some 60 degrees back by 24 degrees every frame, which also pushes it along. Vice FPV takes
+**Upside down.** The game turns a drone that leans past some 60 degrees back by 24 degrees every frame, which also pushes it along. ViceFPV takes
 that push off, and doesn't take it for a collision.
 
 **The view.** The game doesn't let mods into every frame. So one call of the game's camera is led through the plugin, from the first flight on, and

@@ -1,4 +1,4 @@
-# Contributing to Vice FPV
+# Contributing to ViceFPV
 
 Test reports, ideas and pull requests are all welcome.
 

@@ -40,7 +40,7 @@ cp build/ViceFPV.asi $S/asi/
 cat > $S/vicemod.json <<JSON
 {
   "id": "vicefpv",
-  "name": "Vice FPV",
+  "name": "ViceFPV",
   "version": "$VERSION",
   "author": "Claus",
   "game_build": "1.0.2.1",

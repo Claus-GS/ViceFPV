@@ -1,8 +1,8 @@
-# Vice FPV
+# ViceFPV
 
 <p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
 
-Fly an FPV drone in GTA VI with your own radio. Vice FPV gives the drone from the game's **drone races** real acro controls and a
+Fly an FPV drone in GTA VI with your own radio. ViceFPV gives the drone from the game's **drone races** real acro controls and a
 tilted FPV camera, and lets you **launch it anywhere** in free roam. It's for story mode on PC and runs on
 [ViceHook](https://github.com/0x000NULL/vicehook).
 
@@ -38,7 +38,7 @@ Velocidrone. What I went for is the smoothest flight with the least impact on pe
 Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases), then in ViceHook's folder:
 
 ```
-install.bat -Mod path\to\ViceFPV-0.14.0.zip
+install.bat -Mod path\to\ViceFPV-0.14.1.zip
 ```
 
 Or by hand: copy `asi\ViceFPV.asi` from the zip into the mods folder, the one with `ViceHook.dll` in it.
@@ -74,7 +74,7 @@ flip it):
 | Square | The game's Square | In the drone: FPV or the game's view |
 
 **On Tequila, if the race's own screens don't take them:** put `B = 0x7C` and `X = 0x7D` into Tequila's `bindings.ini`. Those are the
-keys F13 and F14, which Vice FPV presses for you. This is optional, and your pad always works there.
+keys F13 and F14, which ViceFPV presses for you. This is optional, and your pad always works there.
 
 ## Settings
 
@@ -88,7 +88,7 @@ What you change counts at once. After closing the menu, the throttle has to come
 ## Known limits
 
 - **It's GTA physics.** Hitting things, sliding along walls and landing are the game's. The game also tries to turn a drone that leans far
-  back level; Vice FPV works against that, but you can still feel a small bump when you're almost exactly upside down.
+  back level; ViceFPV works against that, but you can still feel a small bump when you're almost exactly upside down.
 - **One drone, one set of rates.** I tried more drones and a full motor simulation, and they all flew worse.
 - **The radio's Circle and Square in a race** may not reach every screen of the game (see Controls).
 - **Smooth view in game build 1.0.2.1 only.** In another build it still flies, with small steps in the view.

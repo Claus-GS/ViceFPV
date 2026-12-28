@@ -11,8 +11,8 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Vice FPV, ViceHook, and your runner with its version
-      placeholder: Vice FPV 0.14.0, ViceHook 0.24.0, Tequila 0.7.2
+      description: ViceFPV, ViceHook, and your runner with its version
+      placeholder: ViceFPV 0.14.1, ViceHook 0.24.0, Tequila 0.7.2
     validations:
       required: true
   - type: input
