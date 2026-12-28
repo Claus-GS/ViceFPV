@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <atomic>
+#include <vector>
 #include <cstdarg>
 #include <cstdint>
 #include <cstdio>
@@ -793,6 +794,65 @@ struct Own {
 
 int launchRow() { return g_own.on ? 2 : g_game.drone.valid() ? 0 : 1; }
 
+// ---- the flight recorder -----------------------------------------------------------------------------------------------
+
+// For finding out what the game does to the drone. Only with [debug] record=1 in the ini: every frame flown, what it was
+// told and what the game made of it, in ViceDrone-flight.csv beside the ini. It changes nothing in the flight.
+struct Recorder {
+    struct Row { float time, length, throttle, height, speed, upright; int passed, hits; bool touched; Vec at, turned, told, extra, points; };
+    static constexpr size_t kMost = 36000;  // ten minutes at 60 frames a second
+    bool on = false, fresh = true;
+    float time = 0;
+    int flight = 0;
+    std::vector<Row> rows;
+    Row row;
+
+    void begin() {
+        on = GetPrivateProfileIntW(L"debug", L"record", 0, g_ini) == 1;
+        time = 0, flight++, rows.clear();
+        if (on) rows.reserve(kMost), log("this flight is recorded");
+    }
+    // Before the flight's own work in a frame: what the game made of the last one.
+    void before(float length, int passed, float throttle) {
+        if (!on) return;
+        const Ent d = g_game.drone;
+        row = {time += length, length, throttle, number(call(0x5F709C16F2C4A451ull, d, false)[0]),  // GET_ENTITY_HEIGHT_ABOVE_GROUND
+               g_game.speed(), 0, passed, 0, yes(call(0x38B06F0020E78AE1ull, d)),                   // HAS_ENTITY_COLLIDED_WITH_ANYTHING
+               g_game.position(), g_game.rotation(), {}, {}, {}};
+    }
+    void after() {
+        if (!on || !g_pilot.moving() || rows.size() >= kMost) return;
+        const quad::Drone& d = g_pilot.drone();
+        row.told = d.speed, row.extra = g_pilot.extra(), row.points = quad::angles(d.q), row.upright = quad::up(d.q).z, row.hits = g_pilot.hits();
+        rows.push_back(row);
+    }
+    void end() {
+        if (!on || rows.empty()) return;
+        wchar_t path[MAX_PATH];
+        lstrcpynW(path, g_ini, MAX_PATH);
+        wchar_t* const slash = wcsrchr(path, L'\\');
+        if (!slash || slash - path > MAX_PATH - 24) return;
+        lstrcpyW(slash + 1, L"ViceDrone-flight.csv");
+        const HANDLE f = CreateFileW(path, FILE_APPEND_DATA, FILE_SHARE_READ, nullptr, fresh ? CREATE_ALWAYS : OPEN_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return;
+        std::string text;
+        if (fresh) text = "flight,time,length,passed,throttle,upright,height,speed,touched,hits,x,y,z,was_pitch,was_roll,was_yaw,"
+                          "told_x,told_y,told_z,extra_x,extra_y,extra_z,pitch,roll,yaw\r\n";
+        fresh = false;
+        char t[400];
+        for (const Row& r : rows) {
+            snprintf(t, sizeof(t), "%d,%.4f,%.4f,%d,%.3f,%.3f,%.2f,%.3f,%d,%d,%.4f,%.4f,%.4f,%.4f,%.4f,%.4f,%.3f,%.3f,%.3f,%.3f,%.3f,%.3f,%.4f,%.4f,%.4f\r\n",
+                     flight, r.time, r.length, r.passed, r.throttle, r.upright, r.height, r.speed, r.touched, r.hits, r.at.x, r.at.y, r.at.z,
+                     r.turned.x, r.turned.y, r.turned.z, r.told.x, r.told.y, r.told.z, r.extra.x, r.extra.y, r.extra.z, r.points.x, r.points.y, r.points.z);
+            text += t;
+        }
+        DWORD n;
+        WriteFile(f, text.data(), DWORD(text.size()), &n, nullptr), CloseHandle(f);
+        log("%u frames of the flight recorded", unsigned(rows.size()));
+        rows.clear();
+    }
+} g_recorder;
+
 ULONGLONG g_seatAt, g_raceLeft;  // when to look at the seat again; when a race was left
 
 void leave(bool there, bool hurry = false) {
@@ -802,7 +862,7 @@ void leave(bool there, bool hurry = false) {
     if (g_menu.isOpen()) g_menu.close(), save();
     giveInputBack();
     g_game.drone = {};
-    g_cost.say();
+    g_cost.say(), g_recorder.end();
     log(g_own.on ? "the drone is stopped" : "out of the race's drone");
     if (g_own.on) g_own.land(hurry);
     else g_raceLeft = GetTickCount64();
@@ -857,7 +917,7 @@ DWORD tick() {
         giveInputBack();
         g_circle.release(), g_square.release(), g_circleRace = g_squareRace = false;
         g_game.drone = e, g_other = {};
-        g_cost.start();
+        g_cost.start(), g_recorder.begin();
         if (const uint64_t t = iniTime(); t != g_iniTime && !g_search.busy) g_config = g_saved = readIni(), g_iniTime = t;
         g_frame = 0, g_pace = 1, g_radioAt = 0, g_radioSaid = false, g_wanted = true, g_lookAt = now + 250;
         if (pPreload) pPreload(g_picture, kPictures);
@@ -899,7 +959,9 @@ DWORD tick() {
         g_circle.frame(g_circleRace), g_square.frame(g_squareRace);
     }
     const pilot::Radio radio = readRadio();
+    g_recorder.before(time, passed, radio.sticks.throttle);
     g_pilot.frame(radio, g_config.fly, g_wanted, time);
+    g_recorder.after();
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)

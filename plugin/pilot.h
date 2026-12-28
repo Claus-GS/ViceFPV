@@ -35,6 +35,8 @@ public:
     bool flying() const { return on_; }
     bool moving() const { return on_ && up_; }  // by the sticks, now
     const quad::Drone& drone() const { return drone_; }
+    Vec extra() const { return bias_; }                // what the last frame put on top of the flight's own speed
+    int hits() const { return hits_; }                 // times it was taken to have hit something
     bool showing() const { return cam_; }  // the picture is the drone's camera's
     Hint hint() const { return hint_; }
 
@@ -142,14 +144,14 @@ private:
             if (!moved_ && was > 0.2f && speed < 0.1f) return drone_.reset(at, quad::angles(drone_.q).z);
         }
         if (was < 0.5f || step < 1e-4f) {
-            if (was > 1.5f && speed < 0.1f) drone_.speed = bias_ = {};  // against something
+            if (was > 1.5f && speed < 0.1f) drone_.speed = bias_ = {}, hits_++;  // against something
             return;
         }
         const Vec went = (at - last_) * (1 / step), real = went * speed;
         const Vec asked = drone_.speed + bias_;
         const bool slower = speed < 0.6f * was - 1, aside = speed > 2 && quad::dot(went, asked) < 0.82f * was;
         if (slower || aside) {  // it hit something, and the game has settled how it goes on
-            drone_.speed = went * std::min(speed, was), bias_ = {};
+            drone_.speed = went * std::min(speed, was), bias_ = {}, hits_++;
             return;
         }
         // The game's own hovering takes a little off every time. That much is put on top.
@@ -200,6 +202,7 @@ private:
     bool up_ = false, low_ = false, moved_ = false;  // flown from here; throttle seen down; has left its place
     bool cam_ = false, camSeen_ = false, fixed_ = false, refused_ = false, hidden_ = false;
     float lens_ = 0;
+    int hits_ = 0;
     float placedFor_ = 0, before_ = 0, told_ = 0, camAge_ = 0, camAway_ = 0;
     Vec last_, from_, bias_, eye_;
     Hint hint_ = Hint::NONE;

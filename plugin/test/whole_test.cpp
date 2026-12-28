@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
     const bool first = argc > 1 && !strcmp(argv[1], "other-first"), last = argc > 1 && !strcmp(argv[1], "other-last");
     setvbuf(stdout, nullptr, _IONBF, 0);
     // an ini that began in 0.1.0 and went through 0.3.0 to 0.5.0, as the first player's did
-    DeleteFileW(L"ViceDrone.ini");
+    DeleteFileW(L"ViceDrone.ini"), DeleteFileW(L"ViceDrone-flight.csv");
     WritePrivateProfileStringW(L"drone", L"weight", L"85", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"drone", L"thrust", L"663", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"drone", L"top_speed", L"110", L".\\ViceDrone.ini");
@@ -299,6 +299,19 @@ int main(int argc, char** argv) {
     const auto isDown = [](int vk) { MSG m; while (PeekMessageW(&m, nullptr, 0, 0, PM_REMOVE)) DispatchMessageW(&m); return (GetAsyncKeyState(vk) & 0x8000) != 0; };
     const bool front = GetForegroundWindow() == window;  // (a Wine without a display gives none, unless its driver is "null")
     printf("  window in front: %d%s\n", front, front ? "" : ": the keys aren't tested");
+    CHECK(GetFileAttributesW(L"ViceDrone-flight.csv") == INVALID_FILE_ATTRIBUTES, "no flight is recorded unasked");
+    WritePrivateProfileStringW(L"debug", L"record", L"1", L".\\ViceDrone.ini");
+    press(1), g_ch[0] = 0, settle(5), g_ch[0] = 1500, settle(40), press(1), Sleep(600), settle(5), g_ch[0] = 0;
+    {
+        FILE* f = fopen("ViceDrone-flight.csv", "r");
+        char line[500];
+        int lines = 0, commas = 0, first = 0;
+        while (f && fgets(line, sizeof(line), f)) { commas = 0; for (char* p = line; *p; p++) commas += *p == ','; if (!lines++) first = commas; }
+        if (f) fclose(f);
+        CHECK(lines > 20 && commas == first && commas == 24, "asked for, it is");
+    }
+    WritePrivateProfileStringW(L"debug", L"record", nullptr, L".\\ViceDrone.ini");
+    S->spawns = 3;
     S->seat = 200, S->at[2] = 30, Sleep(510), settle(5);
     g_buttons = 1, frames(8);
     CHECK(!front || (isDown(VK_F13) && !isDown(VK_F14) && S->controls > 0), "Circle in a race: the game's, held while it is");

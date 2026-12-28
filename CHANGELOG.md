@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.13.2
+
+- A flight recorder for finding faults: `record=1` under `[debug]` in the ini writes each flight to `ViceDrone-flight.csv`. Off by default, and the flight is the same.
+
 ## 0.13.1
 
 - The menu opens with **R1 and D-pad down** held, not D-pad right, which Vice Drift Cam and ViceMenu use too. Buttons you picked yourself stay.
