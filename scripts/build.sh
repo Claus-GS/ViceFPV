@@ -17,7 +17,7 @@ x86_64-w64-mingw32-windres -I plugin plugin/ViceDrone.rc -O coff -o build/ViceDr
 $CXX "${W[@]}" -shared -o build/ViceDrone.asi plugin/ViceDrone.cpp build/ViceDrone.res.o -lhid -lsetupapi \
   -Wl,--no-insert-timestamp,--exclude-all-symbols
 imports=$(x86_64-w64-mingw32-objdump -p build/ViceDrone.asi | sed -n 's/^\tDLL Name: //p' | tr 'A-Z' 'a-z' | sort | tr '\n' ' ')
-[ "$imports" = "hid.dll kernel32.dll msvcrt.dll setupapi.dll " ] || { echo "unexpected imports: $imports" >&2; exit 1; }
+[ "$imports" = "hid.dll kernel32.dll msvcrt.dll setupapi.dll user32.dll " ] || { echo "unexpected imports: $imports" >&2; exit 1; }
 if command -v wine > /dev/null; then
   echo "== the finished plugin, beside stand-ins for ViceHook and the radio"
   T=plugin/test D=build/whole

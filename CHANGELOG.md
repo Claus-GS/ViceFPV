@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+
+- A small cross in the middle of the FPV picture, on or off on the menu's Camera page (`cross` in the ini).
+
 ## 0.3.0
 
 - The drone is a KayouMini 2.5 now: 85 g ready to fly, 7.8 to 1 thrust to weight, and Kayou Frames' Betaflight 4.4 tune.

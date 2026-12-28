@@ -15,6 +15,7 @@ struct Settings {
     float tilt = 25;     // the camera, degrees up
     float lens = 90;     // its field of view, degrees
     bool camera = true;  // false: the game's own view
+    bool cross = true;   // a small cross in the middle of that camera's picture
     bool hide = true;    // the drone isn't drawn while its camera shows
 };
 
@@ -33,6 +34,7 @@ public:
     explicit Pilot(Game& game) : g(game) {}
 
     bool flying() const { return on_; }
+    bool showing() const { return cam_; }  // the picture is the drone's camera's
     Hint hint() const { return hint_; }
 
     // The player has just sat down in the race's drone.

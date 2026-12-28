@@ -105,6 +105,9 @@ int main() {
     type(VK_F7), g_ch[2] = 0, frames(3), g_ch[2] = 1300, frames(20);
     CHECK(S->cam && S->moves > 10, "F7 again: the radio");
 
+    // the cross
+    S->rects = 0, frames(1);
+    CHECK(S->rects == 4, "a cross in the middle of the picture");
     // the menu
     S->rects = 0, hold(0x0008, 60), hold(0x0200, 60);
     CHECK(!S->rects && !S->owner, "D-pad right alone, or R1 alone, opens nothing");
@@ -143,9 +146,14 @@ int main() {
     CHECK(S->natives == 2 && !S->holds && S->waited == 500, "and it sleeps again");
     CloseHandle(g_pipe), openPipe();
     Sleep(20);
+    S->rects = 0, frames(1);
+    CHECK(!S->rects, "no cross out of the drone");
+    WritePrivateProfileStringW(L"camera", L"cross", L"0", L".\\ViceDrone.ini");
     WritePrivateProfileStringW(L"radio", L"channels", L"TAER", L".\\ViceDrone.ini");
     S->seat = 200, frames(1), memset(g_ch, 0, 16), g_ch[1] = g_ch[2] = g_ch[3] = 1024, frames(5), g_ch[0] = 1300, S->moves = 0, frames(20);
     CHECK(S->moves > 10, "another channel order, read without a restart");
+    S->rects = 0, frames(5);
+    CHECK(!S->rects && S->cam, "cross=0: no cross");
     unload();
     CHECK(!S->cam, "a reload in flight leaves nothing behind");
     FreeLibrary(asi);

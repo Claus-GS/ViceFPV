@@ -173,6 +173,7 @@ private:
             flip("FPV camera", "Off: the game's own view", c.fly.camera, true, "On", "Off");
             number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, " deg");
             number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, " deg");
+            flip("Center cross", "A small cross in the middle of the FPV picture", c.fly.cross, true, "On", "Off");
             flip("Hide the drone", "Keeps its body and props out of the FPV picture", c.fly.hide, true, "On", "Off");
         } else {
             static const char* const names[4] = {"Roll", "Pitch", "Throttle", "Yaw"};

@@ -154,6 +154,7 @@ void lines(const Config& c, F each) {
     each("drone", "gravity", number(q.gravity));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
     each("camera", "fov", number(c.fly.lens)), each("camera", "hide_drone", std::string(c.fly.hide ? "1" : "0"));
+    each("camera", "cross", std::string(c.fly.cross ? "1" : "0"));
     each("keys", "toggle", hex(c.key)), each("keys", "menu", hex(c.menuKey));
     each("pad", "menu", padText(c.padMenu)), each("pad", "toggle", padText(c.padToggle));
 }

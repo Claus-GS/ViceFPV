@@ -202,6 +202,8 @@ const char kDefaults[] =
     "fov=90\r\n"
     "; 1: the drone's own body isn't drawn while you look through its camera.\r\n"
     "hide_drone=1\r\n"
+    "; 1: a small cross in the middle of the FPV picture.\r\n"
+    "cross=1\r\n"
     "\r\n"
     "[keys]\r\n"
     "; toggle switches between the radio and the game's own controls. Both only do something in the race's drone.\r\n"
@@ -302,6 +304,7 @@ Config readIni() {
     c.fly.tilt = value(L"camera", L"tilt", 25, -30, 80);
     c.fly.lens = value(L"camera", L"fov", 90, 40, 130);
     c.fly.hide = value(L"camera", L"hide_drone", 1, 0, 1) > 0.5f;
+    c.fly.cross = value(L"camera", L"cross", 1, 0, 1) > 0.5f;
     text(L"keys", L"toggle", L"0x76", t, sizeof(t));
     c.key = int(strtol(t, nullptr, 0));
     text(L"keys", L"menu", L"0x78", t, sizeof(t));
@@ -494,6 +497,26 @@ struct Cost {
 };
 Cost g_cost;
 
+float g_shape = 16.f / 9;  // the game window's width over its height
+
+void lookAtWindow() {
+    const HWND w = GetForegroundWindow();
+    DWORD whose = 0;
+    RECT r;
+    if (w && GetWindowThreadProcessId(w, &whose) && whose == GetCurrentProcessId() && GetClientRect(w, &r) && r.right > 0 && r.bottom > 0)
+        g_shape = float(r.right) / float(r.bottom);
+}
+
+// White over a dark edge, so it shows against the sky and the ground.
+void cross() {
+    constexpr float arm = 0.011f, half = 0.0011f, edge = 0.0011f;  // parts of the window's height
+    const auto bar = [](float across, float down, uint32_t rgba) {
+        pDrawRect(0.5f - across / g_shape, 0.5f - down, 2 * across / g_shape, 2 * down, rgba);
+    };
+    bar(arm + edge, half + edge, 0x00000080), bar(half + edge, arm + edge, 0x00000080);
+    bar(arm, half, 0xFFFFFFE6), bar(half, arm, 0xFFFFFFE6);
+}
+
 void hint(pilot::Hint h) {
     const char* t = nullptr;
     switch (h) {
@@ -562,6 +585,7 @@ DWORD tick() {
     if (!exists(g_game.drone)) return leave(false), 0;
     if (now >= g_lookAt) {
         g_lookAt = now + 250;
+        lookAtWindow();
         if (!(seat() == g_game.drone)) return leave(true), 0;
     }
     const float time = std::clamp(frameTime(), 0.f, 0.5f);
@@ -569,6 +593,7 @@ DWORD tick() {
     g_pilot.frame(readRadio(now), g_config.fly, g_wanted, time);
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
     if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF0000);  // both triggers, both sticks
+    if (g_config.fly.cross && g_pilot.showing()) cross();
     if (!g_menu.isOpen()) hint(g_pilot.hint());
     g_cost.frame(from);
     return 0;
