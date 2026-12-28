@@ -45,6 +45,14 @@ void (*pDrawText)(const char*, float, float, float, uint32_t, int);
 void (*pOnUnload)(HMODULE, void (*)());                // (0.10.0)
 BOOL (*pHoldPad)(HMODULE, const char*, uint32_t);      // (0.31.0)
 void (*pDrawRect)(float, float, float, float, uint32_t);
+void (*pDrawGradient)(float, float, float, float, uint32_t, uint32_t, int, float, float);  // (0.24.0)
+void (*pDrawPoly)(const float*, int, uint32_t);
+void (*pDrawTextFont)(const char*, float, float, float, uint32_t, int, int);
+void (*pDrawImage)(int, float, float, float, float, float);
+int (*pCreateTexture)(const char*);
+int (*pCreateFont)(const char*, int, BOOL);
+void (*pPreload)(const int*, int);
+int (*pPadKind)();                                     // 1 Xbox, 2 PlayStation, 3 another, 0 none yet
 using KeyHandler = void (*)(DWORD, WORD, BYTE, BOOL, BOOL, BOOL, BOOL);
 void (*pKeysOn)(KeyHandler);
 void (*pKeysOff)(KeyHandler);
@@ -330,6 +338,56 @@ void upgrade(const Config& c) {
     log("the drone is a KayouMini 2.5 now, with its tune: the ini's power line is gone, weight and thrust are there instead");
 }
 
+// ---- the menu's pictures and letters ---------------------------------------------------------------------------------
+
+// ViceHook wants files. They are in the .asi, and are put into the folder ViceDrone beside the ini.
+constexpr const char* kFiles[] = {"banner.png", "icon-rates.png", "icon-rates-on.png", "icon-drone.png", "icon-drone-on.png", "icon-tune.png",
+                                  "icon-tune-on.png", "icon-camera.png", "icon-camera-on.png", "icon-controls.png", "icon-controls-on.png",
+                                  "BarlowSemiCondensed-SemiBold.ttf", "BarlowSemiCondensed-Medium.ttf", "Yellowtail-Regular.ttf",
+                                  "Barlow-OFL.txt", "Yellowtail-LICENSE.txt"};  // (numbered from 101 in ViceDrone.rc, in this order)
+constexpr int kPictures = 11;
+int g_picture[kPictures];
+int g_font[panel::kFonts];
+
+// The file's full path if it is there as it should be, or could be written; else empty.
+std::string unpack(int i) {
+    const HRSRC r = FindResourceW(g_module, MAKEINTRESOURCEW(101 + i), MAKEINTRESOURCEW(10));
+    const HGLOBAL h = r ? LoadResource(g_module, r) : nullptr;
+    const void* from = h ? LockResource(h) : nullptr;
+    const DWORD size = r ? SizeofResource(g_module, r) : 0;
+    if (!from || !*g_ini) return {};
+    std::wstring path = g_ini;
+    path.resize(path.size() - 4);  // (.ini)
+    CreateDirectoryW(path.c_str(), nullptr);
+    path += L'\\';
+    for (const char* p = kFiles[i]; *p; p++) path += wchar_t(*p);
+    WIN32_FILE_ATTRIBUTE_DATA a;
+    if (!GetFileAttributesExW(path.c_str(), GetFileExInfoStandard, &a) || a.nFileSizeHigh || a.nFileSizeLow != size) {
+        const HANDLE f = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (f == INVALID_HANDLE_VALUE) return {};
+        DWORD n = 0;
+        const bool good = WriteFile(f, from, size, &n, nullptr) && n == size;
+        CloseHandle(f);
+        if (!good) return {};
+    }
+    char t[MAX_PATH * 3] = "";
+    WideCharToMultiByte(CP_UTF8, 0, path.c_str(), -1, t, sizeof(t), nullptr, nullptr);
+    return t;
+}
+
+void loadLook() {
+    int missing = 0;
+    for (int i = 0; i < int(sizeof(kFiles) / sizeof(kFiles[0])); i++) {
+        const std::string path = unpack(i);
+        const int font = i - kPictures;
+        int id = 0;
+        if (i < kPictures) id = g_picture[i] = path.empty() ? -1 : pCreateTexture(path.c_str());
+        else if (font < panel::kFonts) id = g_font[font] = path.empty() ? -1 : pCreateFont(path.c_str(), 0, FALSE);
+        missing += path.empty() || id < 0;
+    }
+    if (missing) log("%d of the menu's pictures and fonts can't be loaded: it does without", missing);
+}
+
 uint64_t iniTime() {  // when it was last written
     WIN32_FILE_ATTRIBUTE_DATA a;
     if (!GetFileAttributesExW(g_ini, GetFileExInfoStandard, &a)) return 0;
@@ -369,6 +427,7 @@ bool g_wanted = true, g_radioSaid, g_heardSaid;
 int g_pressed, g_heldKey;     // the keyboard key pressed since the last frame; the one held
 WORD g_padWas;
 bool g_padFree;               // all let go since the menu opened
+bool g_onKeys;                // the keyboard was used last, not the pad
 float g_menuHeld, g_toggleHeld;
 int g_owner;                  // the menu's place in ViceHook's list of who has the buttons
 
@@ -413,13 +472,28 @@ bool combo(uint32_t combo, WORD pad, float& held, float time) {
     return was < 0.5f && held >= 0.5f;
 }
 
+float g_shape = 16.f / 9;  // the game window's width over its height
+
 struct Canvas {
-    void rect(float x, float y, float w, float h, uint32_t rgba) { pDrawRect(x, y, w, h, rgba); }
-    void text(const char* t, float x, float y, float size, uint32_t rgba, int align) { pDrawText(t, x, y, size, rgba, align); }
+    void box(float x, float y, float w, float h, uint32_t rgba, float round, float line) {
+        if (round > 0 || line > 0) pDrawGradient(x, y, w, h, rgba, rgba, 0, round, line);
+        else pDrawRect(x, y, w, h, rgba);
+    }
+    void shape(const float* xy, int n, uint32_t rgba) { pDrawPoly(xy, n, rgba); }
+    bool has(panel::Font f) const { return g_font[f] >= 0; }
+    void text(const char* t, float x, float y, float size, uint32_t rgba, int align, panel::Font f) {
+        pDrawTextFont(t, x, y, size, rgba, align, has(f) ? g_font[f] : 1);  // (1: Impact)
+    }
+    bool image(const char* name, float x, float y, float w, float h) {
+        for (int i = 0; i < kPictures; i++)
+            if (!strcmp(name, kFiles[i])) return g_picture[i] >= 0 && (pDrawImage(g_picture[i], x, y, w, h, 1), true);
+        return false;
+    }
+    float shape_of_window() const { return g_shape; }
 };
 
 void openMenu() {
-    g_menu.open(), g_padFree = false;
+    g_menu.open(), g_padFree = false, g_onKeys = !g_padWas;
     if (!g_owner && pOwnInput) g_owner = pOwnInput(g_module, "ViceDrone's menu", kKeyboard | kPadNav);
 }
 void save() {
@@ -453,6 +527,9 @@ void controls(float time) {
     if (pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF30F);  // L1, R1 and Square too, where ViceHook can
     menu::Input in;
     if (!pad) g_padFree = true;
+    if (key || pad) g_onKeys = key != 0;
+    const int kind = pPadKind ? pPadKind() : 0;
+    in.prompts = g_onKeys ? panel::Prompts::KEYS : kind == 1 || kind == 3 ? panel::Prompts::XBOX : panel::Prompts::PLAYSTATION;
     in.key = key, in.pad = pad, in.time = time;
     in.press = moveOf(key), in.held = moveOf(g_heldKey);
     if (g_padFree) {
@@ -496,8 +573,6 @@ struct Cost {
     }
 };
 Cost g_cost;
-
-float g_shape = 16.f / 9;  // the game window's width over its height
 
 void lookAtWindow() {
     const HWND w = GetForegroundWindow();
@@ -576,6 +651,7 @@ DWORD tick() {
         g_cost.start();
         if (const uint64_t t = iniTime(); t != g_iniTime) g_config = g_saved = readIni(), g_iniTime = t;
         g_radioAt = 0, g_radioSaid = g_heardSaid = false, g_wanted = true, g_lookAt = now + 250;
+        if (pPreload) pPreload(g_picture, kPictures);
         g_pressed = g_heldKey = 0, g_padWas = 0xFFFF, g_menuHeld = g_toggleHeld = 0;
         pKeysOn(onKey);
         g_pilot.sit();
@@ -603,7 +679,7 @@ void onUnload() { leave(exists(g_game.drone)); }
 
 void scriptMain() {
     findIni();
-    g_config = g_saved = readIni(), upgrade(g_config), g_iniTime = iniTime();  // (here, so the start of a race needn't wait for the disk)
+    g_config = g_saved = readIni(), upgrade(g_config), g_iniTime = iniTime(), loadLook();  // (here, so the start of a race needn't wait for the disk)
     if (pOnUnload) pOnUnload(g_module, onUnload);
     log("%s loaded", VD_VERSION_STR);
     for (;;) pWait(tick());
@@ -618,11 +694,14 @@ bool resolve() {
     const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     if (!vh) return false;
     find(vh, "unloadHandlerRegister", pOnUnload), find(vh, "holdGamePad", pHoldPad), find(vh, "getPadState", pPad);
+    find(vh, "getPadKind", pPadKind), find(vh, "preloadTextures", pPreload);
     find(vh, "inputOwnerPush", pOwnInput), find(vh, "inputOwnerPop", pDisownInput);
     return find(vh, "scriptRegister", pScriptRegister) && find(vh, "scriptUnregister", pScriptUnregister) &&
            find(vh, "scriptWait", pWait) && find(vh, "nativeInit", pInit) && find(vh, "nativePush64", pPush) &&
            find(vh, "nativeCall", pCall) && find(vh, "logLine", pLog) && find(vh, "drawText", pDrawText) &&
-           find(vh, "drawRect", pDrawRect) && find(vh, "blockGameInput", pBlock) &&
+           find(vh, "drawRect", pDrawRect) && find(vh, "drawGradient", pDrawGradient) && find(vh, "drawPoly", pDrawPoly) &&
+           find(vh, "drawTextFont", pDrawTextFont) && find(vh, "drawImage", pDrawImage) && find(vh, "createTexture", pCreateTexture) &&
+           find(vh, "createFont", pCreateFont) && find(vh, "blockGameInput", pBlock) &&
            find(vh, "keyboardHandlerRegister", pKeysOn) && find(vh, "keyboardHandlerUnregister", pKeysOff);
 }
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.0
+
+- The menu looks and works like ViceUnleashed's: the sunset, a first page with Rates, Drone, Tune, Camera and Controls, sliders
+  and switches, and a line at the foot that says what a row does. Circle goes back a page, and closes it on the first.
+- Its pictures and fonts are in the `.asi`, which puts them into a folder `ViceDrone` beside itself.
+
 ## 0.4.0
 
 - A small cross in the middle of the FPV picture, on or off on the menu's Camera page (`cross` in the ini).

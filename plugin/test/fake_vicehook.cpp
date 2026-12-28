@@ -48,6 +48,14 @@ __declspec(dllexport) void blockGameInput(uint32_t) { S.blocks++; }
 __declspec(dllexport) int inputOwnerPush(HMODULE, const char*, uint32_t) { return S.owner = 9; }
 __declspec(dllexport) BOOL inputOwnerPop(int id) { if (id == S.owner) S.owner = 0; return TRUE; }
 __declspec(dllexport) void drawRect(float, float, float w, float, uint32_t) { S.rects++, S.panels += w > 0.1f; }
+__declspec(dllexport) void drawGradient(float, float, float w, float, uint32_t, uint32_t, int, float, float) { S.panels += w > 0.1f; }
+__declspec(dllexport) void drawPoly(const float*, int, uint32_t) {}
+__declspec(dllexport) void drawImage(int id, float, float, float, float, float) { S.images++, S.bad += id < 0; }
+__declspec(dllexport) void drawTextFont(const char* t, float, float, float, uint32_t, int, int font) { strncpy(S.menu, t, 99), S.bad += font < 64; }
+static int there(const char* path, int id) { return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? -1 : id; }
+__declspec(dllexport) int createTexture(const char* path) { return there(path, S.textures++); }
+__declspec(dllexport) int createFont(const char* path, int, BOOL) { return there(path, 64 + S.fonts++); }
+__declspec(dllexport) int getPadKind() { return 2; }
 __declspec(dllexport) void logLine(const char* t) { printf("  log: %s\n", t); }
 __declspec(dllexport) void drawText(const char* t, float, float, float, uint32_t, int) { strncpy(S.text, t, 99); }
 __declspec(dllexport) void nativeInit(uint64_t id) { g_id = id, g_args.clear(); }

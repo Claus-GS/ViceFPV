@@ -258,6 +258,14 @@ static void menuTest() {
     press(RIGHT);
     CHECK(settings::preset(c) == 0, "closed: nothing");
     m.open();
+    CHECK(m.page() == Menu::kHome && m.row() == 0, "it opens on the first page");
+    press(UP), press(OK);
+    CHECK(m.page() == 4, "up from the top: the last row, Controls");
+    press(DOWN), press(BACK);
+    CHECK(m.isOpen() && m.page() == Menu::kHome && m.row() == 4, "Circle: back, on the row that led there");
+    press(DOWN), press(RIGHT);
+    CHECK(m.page() == 0 && m.row() == 0 && settings::preset(c) == 0, "right opens a page too, and changes nothing in it");
+    press(PAGE_ON), press(PAGE_BACK), CHECK(m.page() == 0, "R1 and L1 turn the page");
     press(RIGHT);
     CHECK(settings::preset(c) == 1, "the next preset");
     press(LEFT), press(DOWN), press(RIGHT);
@@ -272,7 +280,16 @@ static void menuTest() {
     for (int i = 0; i < 10; i++) press(LEFT);
     CHECK(settings::number(c.fly.quad.roll.expo) == "0.5", "in whole steps");
     // every row of every page takes every button, and stays within its limits
-    struct None { void rect(float, float, float, float, uint32_t) {} void text(const char* t, float, float, float, uint32_t, int) { empty += !t || !*t; } int empty = 0; } none;
+    struct None {
+        int empty = 0, outside = 0, small = 0;
+        void in(float x, float y) { outside += !(x >= 48 / 1280.f - 1e-4f && x <= 408 / 1280.f + 1e-4f && y >= 40 / 720.f - 1e-4f && y <= 590 / 720.f + 1e-4f); }
+        void box(float x, float y, float w, float h, uint32_t, float, float) { in(x, y), in(x + w, y + h), small += !(w > 0 && h > 0); }
+        void shape(const float* xy, int n, uint32_t) { for (int i = 0; i < n; i++) in(xy[2 * i], xy[2 * i + 1]); }
+        void text(const char* t, float x, float y, float, uint32_t, int, panel::Font) { empty += !t || !*t, in(x, y); }
+        bool image(const char*, float x, float y, float w, float h) { return in(x, y), in(x + w, y + h), true; }
+        bool has(panel::Font) const { return true; }
+        float shape_of_window() const { return 16 / 9.f; }
+    } none;
     settings::Config d;
     for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) for (Move k : {LEFT, RIGHT, RESET, OK}) {
         Menu o;
@@ -282,6 +299,17 @@ static void menuTest() {
         in.press = NOTHING;
     }
     CHECK(!none.empty, "every text is there");
+    CHECK(!none.outside && !none.small, "all of it inside the panel");
+    CHECK(panel::scroll(0, 12, 13) == 5 && panel::scroll(5, 5, 13) == 5 && panel::scroll(5, 4, 13) == 4 && panel::scroll(3, 0, 5) == 0, "the cursor's row is always shown");
+    // every foot line fits as it is, and so does what is beside it
+    for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) {
+        Menu o;
+        struct Texts : None { std::vector<std::string> all; void text(const char* t, float, float, float size, uint32_t, int, panel::Font f) { if (f == panel::SMALL && size < 14.99f / 720) all.push_back(t); } } texts;
+        o.open(), o.go(page, 0);
+        for (int i = 0; i < row; i++) in.press = DOWN, o.frame(in, d);
+        in.press = NOTHING, o.draw(texts, d, in);
+        CHECK(texts.all.empty(), texts.all.empty() ? "" : texts.all[0].c_str());
+    }
     CHECK(d.fly.quad.topSpeed >= 30 / 3.61f && d.fly.quad.weight >= 40 && d.fly.quad.thrust <= 8000 && d.fly.lens <= 130, "within limits");
     // top speed goes by 5 km/h; the drone's row brings the KayouMini back
     m.go(1, 3), c.fly.quad.topSpeed = 140 / 3.6f, press(RIGHT);
@@ -314,8 +342,8 @@ static void menuTest() {
     // keys: the two swap rather than share one
     m.go(4, 8), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
     CHECK(c.key == 0x78 && c.menuKey == 0x76, "F9 for the radio: the menu gets F7");
-    press(BACK);
-    CHECK(!m.isOpen(), "Circle closes it");
+    press(BACK), press(BACK);
+    CHECK(!m.isOpen(), "Circle twice: back, and closed");
 }
 
 int main() {

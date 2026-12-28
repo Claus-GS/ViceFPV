@@ -1,10 +1,11 @@
-// The settings menu: its pages, what the buttons do in it, and how it is drawn. Nothing of the game or of Windows in it.
+// The settings menu: its pages, what the buttons do in it, and what panel.h draws of it. Nothing of the game or of Windows in it.
 // Changes count at once. ViceDrone.cpp writes them to the ini when the menu closes.
 #pragma once
 #include <cstdint>
 #include <string>
 #include <vector>
 
+#include "panel.h"
 #include "settings.h"
 
 namespace menu {
@@ -21,13 +22,14 @@ struct Input {
     bool radio = false;      // there is one
     float channels[settings::kChannels] = {};
     float time = 0;          // seconds since the last frame
+    panel::Prompts prompts = panel::Prompts::PLAYSTATION;  // what is in the player's hands, for the foot's buttons
 };
 
 class Menu {
 public:
     bool isOpen() const { return open_; }
     bool binding() const { return wait_ != Wait::NONE; }
-    void open() { open_ = true, wait_ = Wait::NONE, repeat_ = 0; }
+    void open() { open_ = true, wait_ = Wait::NONE, repeat_ = 0, page_ = kHome, row_[kHome] = first_ = 0; }
     void close() { open_ = false, wait_ = Wait::NONE; }
 
     void frame(const Input& in, Config& c) {
@@ -41,56 +43,63 @@ public:
             if (m == NOTHING) m = in.held;
         }
         if (m == NOTHING) return;
+        if (page_ == kHome) return home(m);
         const std::vector<Row> rows = list(c);
         const int n = int(rows.size());
         int& row = row_[page_];
         if (m == UP) row = (row + n - 1) % n;
         else if (m == DOWN) row = (row + 1) % n;
-        else if (m == PAGE_BACK) page_ = (page_ + kPages - 1) % kPages;
-        else if (m == PAGE_ON) page_ = (page_ + 1) % kPages;
-        else if (m == BACK) close();
+        else if (m == PAGE_BACK) turnTo((page_ + kPages - 1) % kPages);
+        else if (m == PAGE_ON) turnTo((page_ + 1) % kPages);
+        else if (m == BACK) row_[kHome] = page_, page_ = kHome, first_ = 0;
         else act(rows[size_t(row)], m, c);
     }
 
-    // CANVAS has rect(x, y, w, h, rgba) and text(string, x, y, size, rgba, align), in parts of the window.
+    // CANVAS: see panel.h.
     template <class Canvas>
-    void draw(Canvas& to, const Config& c, const Input& in) const {
+    void draw(Canvas& to, const Config& c, const Input& in) {
         if (!open_) return;
-        constexpr float x = 0.035f, w = 0.33f, line = 0.034f, top = 0.13f, size = 0.02f;
-        constexpr uint32_t back = 0x0B1118E6, bar = 0xFF7A3DFF, white = 0xFFFFFFFF, grey = 0xA9B4C0FF, lit = 0xFFFFFF22;
-        const std::vector<Row> rows = list(c);
-        const float high = 0.115f + line * float(rows.size()) + 0.075f;
-        to.rect(x, top, w, high, back), to.rect(x, top, w, 0.004f, bar);
-        to.text("ViceDrone", x + 0.012f, top + 0.016f, 0.028f, white, 0);
-        to.text("the drone waits while this is open", x + w - 0.012f, top + 0.024f, 0.015f, grey, 2);
-        for (int i = 0; i < kPages; i++) {
-            const float each = (w - 0.024f) / kPages, at = x + 0.012f + each * float(i);
-            if (i == page_) to.rect(at, top + 0.092f, each, 0.003f, bar);
-            to.text(kPageNames[i], at + each / 2, top + 0.066f, size, i == page_ ? white : grey, 1);
-        }
-        float y = top + 0.107f;
-        for (size_t i = 0; i < rows.size(); i++, y += line) {
-            const Row& r = rows[i];
-            const bool here = int(i) == row_[page_];
-            if (here) to.rect(x + 0.006f, y, w - 0.012f, line, lit), to.rect(x + 0.006f, y, 0.002f, line, bar);
-            to.text(r.name, x + 0.016f, y + 0.005f, size, here ? white : grey, 0);
-            const std::string v = here && binding() ? "..." : here && r.step ? "<  " + r.value + "  >" : r.value;
-            to.text(v.c_str(), x + w - 0.016f, y + 0.005f, size, here ? bar : white, 2);
-            if (r.kind == AXIS && in.radio) {  // where the stick is now
-                const float s = in.channels[c.at[r.which]] * (c.back[r.which] ? -1.f : 1.f), mid = x + w * 0.52f, half = 0.03f;
-                to.rect(mid - half, y + line / 2 - 0.002f, half * 2, 0.004f, lit);
-                to.rect(mid + half * s - 0.002f, y + line / 2 - 0.007f, 0.004f, 0.014f, bar);
+        using panel::Kind;
+        panel::Look look;
+        look.prompts = in.prompts;
+        std::vector<panel::Row> shown;
+        if (page_ == kHome) {
+            look.title = "ViceDrone";
+            look.status = in.radio ? "Radio connected, the drone waits" : "No radio: plug it in, USB Joystick";
+            look.statusColor = in.radio ? panel::kGood : panel::kWarn;
+            const int p = settings::preset(c);
+            const std::string values[kPages] = {p < 0 ? "Your own" : settings::kPresets[p].name, settings::kayouMini(c) ? "KayouMini 2.5" : "Your own",
+                                                "", c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
+            for (int i = 0; i < kPages; i++) shown.push_back({Kind::PAGE, kPageNames[i], values[i], kPageTips[i], kPageIcons[i]});
+            look.hints = {{'a', "Open"}, {'b', "Close"}};
+        } else {
+            look.title = kPageNames[page_];
+            for (const Row& r : list(c)) shown.push_back(shownAs(r, c, in));
+            const Row r = list(c)[size_t(row_[page_])];
+            if (binding()) {
+                shown[size_t(row_[page_])].value = "...";
+                look.note = "Wait 6 seconds to leave it as it was";
+            } else {
+                if (r.kind == SWITCH && isOnOff(r)) look.hints = {{'a', "Change"}};
+                else if (r.kind == DRONE) look.hints = {{'a', "Select"}};
+                else if (r.kind >= AXIS) look.hints = {{'a', "Set"}};
+                look.hints.push_back({'b', "Back"});
+                if (r.kind == AXIS) look.hints.push_back({'<', "Reverse"});
+                else if (r.step && !(r.kind == SWITCH && isOnOff(r))) look.hints.push_back({'<', "Change"});
+                if (r.kind != DRONE) look.hints.push_back({'x', "Default"});
             }
+            if (binding()) shown[size_t(row_[page_])].tip = ask(r);
         }
-        const Row& r = rows[size_t(row_[page_])];
-        to.text(binding() ? ask(r).c_str() : r.about, x + 0.012f, y + 0.012f, 0.017f, white, 0);
-        to.text(binding() ? "wait 6 seconds to leave it as it was" : "L1 / R1 page     Cross choose     Square default     Circle close",
-                x + 0.012f, y + 0.042f, 0.015f, grey, 0);
+        const int hot = row_[page_];
+        first_ = panel::scroll(first_, hot, int(shown.size()));
+        look.tip = shown[size_t(hot)].tip;
+        panel::Painter<Canvas>(to).draw(look, shown, hot, first_);
     }
 
     int page() const { return page_; }
     int row() const { return row_[page_]; }
-    void go(int page, int row) { page_ = page, row_[page] = row; }
+    void go(int page, int row) { page_ = page, row_[page] = row, first_ = 0; }
+    static constexpr int kPages = 5, kHome = kPages;  // (the first page, which leads to the others)
 
 private:
     enum Kind { NUMBER, SWITCH, PRESET, DRONE, AXIS, ARM, KEY, PAD };
@@ -109,8 +118,31 @@ private:
         uint32_t* pad = nullptr;
     };
     enum class Wait { NONE, LET_GO, READY };
-    static constexpr int kPages = 5;
     static constexpr const char* kPageNames[kPages] = {"Rates", "Drone", "Tune", "Camera", "Controls"};
+    static constexpr const char* kPageIcons[kPages] = {"rates", "drone", "tune", "camera", "controls"};
+    static constexpr const char* kPageTips[kPages] = {"How fast it turns, acro or angle", "Weight, thrust, top speed and gravity",
+                                                      "Betaflight's P, I and D, TPA and idle", "FPV view, tilt, center cross",
+                                                      "Sticks, arm switch, buttons and keys"};
+
+    void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
+    void home(Move m) {
+        int& row = row_[kHome];
+        if (m == UP) row = (row + kPages - 1) % kPages;
+        else if (m == DOWN) row = (row + 1) % kPages;
+        else if (m == OK || m == RIGHT) turnTo(row);
+        else if (m == BACK) close();
+    }
+
+    static bool isOnOff(const Row& r) { return r.value == "On" || r.value == "Off"; }
+    static panel::Row shownAs(const Row& r, const Config& c, const Input& in) {
+        using panel::Kind;
+        panel::Row to{Kind::ACTION, r.name, r.value, r.about};
+        if (r.kind == NUMBER) to.kind = Kind::SLIDER, to.part = (*r.number - r.least) / (r.most - r.least);
+        else if (r.kind == SWITCH && isOnOff(r)) to.kind = Kind::SWITCH, to.on = *r.on, to.value.clear();
+        else if (r.step) to.kind = Kind::PICK;
+        if (r.kind == AXIS && in.radio) to.mark = in.channels[c.at[r.which]] * (c.back[r.which] ? -1.f : 1.f);
+        return to;
+    }
 
     // The page's rows. (Its pointers go into C; drawing only reads them.)
     std::vector<Row> list(const Config& from) const {
@@ -142,19 +174,19 @@ private:
         };
         if (page_ == 0) {
             const int p = settings::preset(c);
-            v.push_back({"Preset", p < 0 ? "Your own" : settings::kPresets[p].name, "All three axes at once. Change any below for your own", PRESET, true});
+            v.push_back({"Preset", p < 0 ? "Your own" : settings::kPresets[p].name, "All three axes at once, or set your own below", PRESET, true});
             struct Axis { const char *a, *b, *e; quad::Rate& r; const quad::Rate& u; };
             for (const Axis& x : {Axis{"Roll center", "Roll max", "Roll expo", q.roll, u.roll}, Axis{"Pitch center", "Pitch max", "Pitch expo", q.pitch, u.pitch},
                                   Axis{"Yaw center", "Yaw max", "Yaw expo", q.yaw, u.yaw}}) {
-                number(x.a, "How quick it is around the middle of the stick (Actual rates)", x.r.center, 10, 10, 500, x.u.center, "");
-                number(x.b, "The fastest turn, at full stick, in degrees a second", x.r.max, 10, 100, 1800, x.u.max, "");
+                number(x.a, "How quick it is near the middle of the stick", x.r.center, 10, 10, 500, x.u.center, "");
+                number(x.b, "Degrees a second at full stick", x.r.max, 10, 100, 1800, x.u.max, "");
                 number(x.e, "Higher: softer in the middle, sharper at the end", x.r.expo, 0.05f, 0, 1, x.u.expo, "");
             }
-            flip("Flight mode", "Acro holds its angle. Angle levels itself when you let go", q.angle, u.angle, "Angle", "Acro");
-            number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, " deg");
+            flip("Flight mode", "Acro holds its angle, Angle levels itself", q.angle, u.angle, "Angle", "Acro");
+            number("Angle limit", "The most it leans, in angle mode only", q.angleMost, 5, 10, 80, u.angleMost, "\u00B0");
         } else if (page_ == 1) {
-            v.push_back({"Drone", settings::kayouMini(c) ? "KayouMini 2.5" : "Your own", "Cross: the KayouMini 2.5 again, with its tune", DRONE, false});
-            number("Weight", "Ready to fly, with the battery. Heavier is slower to climb and to turn", q.weight, 5, 40, 1000, u.weight, " g");
+            v.push_back({"Drone", settings::kayouMini(c) ? "KayouMini 2.5" : "Your own", "Puts the KayouMini 2.5 and its tune back", DRONE, false});
+            number("Weight", "With the battery. Heavier climbs and turns slower", q.weight, 5, 40, 1000, u.weight, " g");
             number("Thrust", "All four motors at full throttle", q.thrust, 20, 100, 8000, u.thrust, " g");
             v.back().value += "  (" + settings::number(std::round(q.ratio() * 10) / 10) + " : 1)";
             number("Top speed", "Level and flat out", q.topSpeed, 5 / 3.6f, 30 / 3.6f, 300 / 3.6f, u.topSpeed, " km/h", 3.6f);
@@ -163,32 +195,32 @@ private:
             struct Axis { const char *p, *i, *d; quad::Pid& t; const quad::Pid& u; };
             for (const Axis& x : {Axis{"Roll P", "Roll I", "Roll D", q.tuneRoll, u.tuneRoll}, Axis{"Pitch P", "Pitch I", "Pitch D", q.tunePitch, u.tunePitch},
                                   Axis{"Yaw P", "Yaw I", "Yaw D", q.tuneYaw, u.tuneYaw}}) {
-                number(x.p, "As in Betaflight: how hard it goes for the turn you ask for", x.t.p, 1, 10, 200, x.u.p, "");
-                number(x.i, "As in Betaflight: how firmly it holds its angle", x.t.i, 1, 0, 250, x.u.i, "");
-                number(x.d, "As in Betaflight: brakes the turn. Too little and it overshoots", x.t.d, 1, 0, 150, x.u.d, "");
+                number(x.p, "How hard it goes for the turn you ask for", x.t.p, 1, 10, 200, x.u.p, "");
+                number(x.i, "How firmly it holds its angle", x.t.i, 1, 0, 250, x.u.i, "");
+                number(x.d, "Brakes the turn. Too little and it overshoots", x.t.d, 1, 0, 150, x.u.d, "");
             }
             number("TPA", "Less D at high throttle", q.tpa, 5, 0, 100, u.tpa, " %");
             number("Motor idle", "How fast the props turn at zero throttle", q.idle, 0.5f, 2, 20, u.idle, " %");
         } else if (page_ == 3) {
             flip("FPV camera", "Off: the game's own view", c.fly.camera, true, "On", "Off");
-            number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, " deg");
-            number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, " deg");
+            number("Camera tilt", "More tilt for more speed", c.fly.tilt, 5, -30, 80, usual.fly.tilt, "\u00B0");
+            number("Field of view", "Wider shows more and feels faster", c.fly.lens, 5, 40, 130, usual.fly.lens, "\u00B0");
             flip("Center cross", "A small cross in the middle of the FPV picture", c.fly.cross, true, "On", "Off");
-            flip("Hide the drone", "Keeps its body and props out of the FPV picture", c.fly.hide, true, "On", "Off");
+            flip("Hide the drone", "Keeps its body and props out of the picture", c.fly.hide, true, "On", "Off");
         } else {
             static const char* const names[4] = {"Roll", "Pitch", "Throttle", "Yaw"};
             for (int i = 0; i < 4; i++) {
                 Row r{names[i], "CH" + std::to_string(c.at[i] + 1) + (c.back[i] ? " reversed" : ""),
-                      "Cross: set it by moving the stick. Left or right: reverse it", AXIS, true};
+                      "Set it by moving the stick", AXIS, true};
                 r.which = i;
                 v.push_back(r);
             }
             v.push_back({"Arm switch", c.arm ? "CH" + std::to_string(std::abs(c.arm)) + (c.arm < 0 ? " low" : " high") : "none",
-                         "Cross: set it by flipping the switch. None: throttle down arms", ARM, false});
-            pad("Menu, pad", "Two or more buttons, held together for half a second", c.padMenu, usual.padMenu);
-            pad("Radio on/off, pad", "Between the radio and the game's own controls", c.padToggle, usual.padToggle);
+                         "Set by flipping it. None: throttle down arms", ARM, false});
+            pad("Menu, pad", "Two buttons or more, held for half a second", c.padMenu, usual.padMenu);
+            pad("Radio on/off, pad", "Switches between the radio and the game's own", c.padToggle, usual.padToggle);
             key("Menu, keyboard", "Opens and closes this menu", c.menuKey, usual.menuKey);
-            key("Radio on/off, keyboard", "Between the radio and the game's own controls", c.key, usual.key);
+            key("Radio on/off, keyboard", "Switches between the radio and the game's own", c.key, usual.key);
         }
         return v;
     }
@@ -305,7 +337,8 @@ private:
     }
 
     bool open_ = false;
-    int page_ = 0, row_[kPages] = {};
+    int page_ = kHome, row_[kPages + 1] = {};
+    int first_ = 0;  // the first row drawn
     Move last_ = NOTHING;
     float repeat_ = 0, waited_ = 0;
     int fast_ = 0;

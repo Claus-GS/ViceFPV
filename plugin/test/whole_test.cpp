@@ -69,6 +69,7 @@ int main() {
     CHECK(GetFileAttributesW(L"ViceDrone.ini") != INVALID_FILE_ATTRIBUTES, "it makes its settings file");
     CHECK(ini(L"drone", L"power") == "?" && ini(L"drone", L"weight") == "85" && ini(L"drone", L"top_speed") == "110" && ini(L"tune", L"roll") == "75 134 50" &&
           ini(L"camera", L"tilt") == "35", "an older file gets the KayouMini, the rest stays");
+    CHECK(S->textures == 11 && S->fonts == 3 && GetFileAttributesW(L"ViceDrone\\Barlow-OFL.txt") != INVALID_FILE_ATTRIBUTES, "and its pictures and fonts");
     S->natives = 0, g_tick();
     CHECK(S->natives == 2 && S->waited == 500, "on foot: two natives, twice a second");
     S->seat = 100, g_tick(), S->natives = 0, g_tick();
@@ -114,11 +115,14 @@ int main() {
     hold(0x0208, 20);
     CHECK(!S->panels, "nor both for a moment");
     S->moves = 0, hold(0x0208, 40);
+    CHECK(S->images && S->images % 6 == 0, "its banner and five icons");
     CHECK(S->panels && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
     S->moves = 0, frames(20);
     CHECK(!S->moves && std::fabs(S->rot[0]) + std::fabs(S->rot[1]) < 0.01f && S->v[2] == 0, "the drone waits, level");
-    hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // down, down, right: roll max
+    hold(0x1000, 2), hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // Cross: Rates. Down, down, right: roll max
     CHECK(ini(L"rates", L"roll") == "70 670 0", "written only when the menu closes");
+    hold(0x2000, 2);
+    CHECK(S->owner && ini(L"rates", L"roll") == "70 670 0", "Circle: back to the first page");
     S->pad = 0x2000, frames(3);
     CHECK(S->owner, "Circle closes it, and the game doesn't get that Circle");
     S->pad = 0, frames(2), S->panels = 0, frames(2);
@@ -128,10 +132,10 @@ int main() {
     CHECK(!S->moves && strstr(S->text, "throttle down"), "the throttle has to come down first");
     type(VK_F9);
     CHECK(S->owner, "F9 opens it too");
-    hold(0x0100, 2), hold(0x1000, 20);  // page back: Controls. Cross on roll, then move CH1 the other way
+    hold(0x0001, 2), hold(0x1000, 2), hold(0x1000, 20);  // up, Cross: Controls. Cross on roll, then move CH1 the other way
     g_ch[0] = 100, frames(5), g_ch[0] = 1024, frames(5), type(VK_F9), frames(3);
     CHECK(!S->owner && ini(L"radio", L"reverse") == "A" && ini(L"radio", L"channels") == "AETR", "roll set by moving its stick, the other way round");
-    type(VK_F9), hold(0x4000, 2), type(VK_ESCAPE), frames(2);
+    type(VK_F9), hold(0x0001, 2), hold(0x1000, 2), hold(0x4000, 2), type(VK_ESCAPE), type(VK_ESCAPE), frames(2);
     CHECK(ini(L"radio", L"reverse").empty(), "Square: the default again");
     g_ch[2] = 0, frames(3), g_ch[2] = 1300, frames(20);
 

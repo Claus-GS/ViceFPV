@@ -9,3 +9,9 @@ The code is ViceDrone's own (MIT). These facts come from others; none of their c
 - [EdgeTX](https://github.com/EdgeTX/edgetx) (GPL-2.0): the radio's USB id and the layout of its joystick report.
 - [ViceHook](https://github.com/0x000NULL/vicehook) (MIT): the natives' ids and arguments.
 - Betaflight's documented "Actual" rates formula.
+
+The menu's look, its banner and most of its icons are from [ViceUnleashed](https://github.com/Claus-GS/ViceUnleashed) (Claus, MIT).
+Its letters are two fonts, unchanged, in `assets/` with their licences, which the plugin puts beside them too:
+
+- **Yellowtail** (`Yellowtail-Regular.ttf`), Apache License 2.0: `Yellowtail-LICENSE.txt`.
+- **Barlow Semi Condensed** (`BarlowSemiCondensed-Medium.ttf`, `-SemiBold.ttf`), SIL Open Font License 1.1: `Barlow-OFL.txt`.

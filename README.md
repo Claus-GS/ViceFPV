@@ -6,11 +6,11 @@ joystick mode should do. Story mode, game build 1.0.2.1, on [ViceHook](https://g
 The race stays the game's: its drone, gates, clock, crashes and results. ViceDrone gives that drone the flight of a quad
 (rates, thrust, gravity, drag) and puts a tilted camera on its nose.
 
-0.1.0 and 0.2.0 have been flown in the game. **The flight of 0.3.0 and the cross of 0.4.0 have not yet:** they pass their tests outside it.
+0.1.0 and 0.2.0 have been flown in the game. **The flight of 0.3.0, the cross of 0.4.0 and the menu of 0.5.0 have not yet:** they pass their tests outside it.
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.4.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.5.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -44,7 +44,7 @@ they are left out, as are throttle boost and anti gravity.
 
 ## Settings
 
-The menu has five pages, and what you change counts at once:
+The menu looks and works like ViceUnleashed's. It has five pages, and what you change counts at once:
 
 - **Rates:** Betaflight's Actual rates for roll, pitch and yaw, four presets, acro or angle.
 - **Drone:** weight, thrust, top speed, gravity. Cross on the first row brings the KayouMini 2.5 back.
@@ -53,8 +53,9 @@ The menu has five pages, and what you change counts at once:
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the arm switch, and the buttons
   and keys for the menu and for switching the radio off and on.
 
-D-pad or arrow keys move and change, L1/R1 or Page Up/Down turn the page, Cross or Enter chooses, Square or Delete puts a row back
-to its default, Circle or Esc closes. After closing, the throttle has to come down once before you fly on.
+D-pad or arrow keys move and change, Cross or Enter opens and chooses, Circle or Esc goes back and closes, Square or Delete puts a
+row back to its default. L1/R1 or Page Up/Down go straight to the next page. After closing, the throttle has to come down once
+before you fly on.
 
 It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it is read again at the next race when it has changed.
 
