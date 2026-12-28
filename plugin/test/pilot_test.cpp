@@ -341,7 +341,7 @@ static void menuTest() {
     // every row of every page takes every button, and stays within its limits
     struct None {
         int empty = 0, outside = 0, small = 0;
-        void in(float x, float y) { outside += !(x >= 48 / 1280.f - 1e-4f && x <= 408 / 1280.f + 1e-4f && y >= 40 / 720.f - 1e-4f && y <= 590 / 720.f + 1e-4f); }
+        void in(float x, float y) { outside += !(x >= 48 / 1280.f - 1e-4f && x <= 408 / 1280.f + 1e-4f && y >= 40 / 720.f - 1e-4f && y <= 700 / 720.f + 1e-4f); }
         void box(float x, float y, float w, float h, uint32_t, float, float) { in(x, y), in(x + w, y + h), small += !(w > 0 && h > 0); }
         void shape(const float* xy, int n, uint32_t) { for (int i = 0; i < n; i++) in(xy[2 * i], xy[2 * i + 1]); }
         void text(const char* t, float x, float y, float, uint32_t, int, panel::Font) { empty += !t || !*t, in(x, y); }
@@ -361,6 +361,19 @@ static void menuTest() {
     CHECK(!none.empty, "every text is there");
     CHECK(!none.outside && !none.small, "all of it inside the panel");
     CHECK(panel::scroll(0, 12, 13) == 5 && panel::scroll(5, 5, 13) == 5 && panel::scroll(5, 4, 13) == 4 && panel::scroll(3, 0, 5) == 0, "the cursor's row is always shown");
+    // the Controls page shows the sticks as they fly and the channels as they come, with and without a radio
+    for (bool there : {true, false}) {
+        struct Boxes : None { int hot = 0; float x = 0, y = 0; std::string said; void box(float x, float y, float w, float h, uint32_t c, float r, float l) { None::box(x, y, w, h, c, r, l); if (c == panel::in::HOT && std::fabs(h * 720 - 18) < 0.1f) hot++, this->x = x * 1280 + 9, this->y = y * 720 + 9; } void text(const char* t, float, float, float, uint32_t, int, panel::Font) { said += t, said += '|'; } } to;
+        settings::Config e;
+        Menu o;
+        menu::Input at;
+        at.radio = there, at.missing = "It looks set to USB Storage", at.channels[0] = 1, at.channels[1] = -1;
+        o.open(), o.go(4, 0), o.draw(to, e, at);
+        CHECK(to.hot == (there ? 2 : 0) && !to.outside && !to.small, "two sticks with a radio");
+        if (there) CHECK(near(to.x, 48 + 360 - 18 - 11, 0.2f) && near(to.y, 40 + 84 + 14 + 89, 0.2f), "the right one: roll right, pitch back");
+        CHECK((to.said.find("USB Storage") != std::string::npos) == !there, "and says what is wrong without one");
+        o.go(0, 0), to.hot = 0, o.draw(to, e, at), CHECK(!to.hot, "on that page only");
+    }
     // every foot line fits as it is, and so does what is beside it
     for (bool sim : {false, true}) for (int page = 0; page < 5; page++) for (int row = 0; row < 13; row++) {
         d.fly.quad.simulated = sim;

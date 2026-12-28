@@ -437,6 +437,7 @@ Ent g_other;           // what the player sits in when it isn't the race's drone
 ULONGLONG g_lookAt;    // when to look at the seat, or for the radio, again
 ULONGLONG g_radioAt;
 bool g_wanted = true, g_radioSaid, g_heardSaid;
+RadioPort::Why g_why = RadioPort::Why::NOT_THERE;
 
 // ---- keys and the pad, in the race's drone only ----------------------------------------------------------------------
 
@@ -555,6 +556,9 @@ void controls(float time) {
     if (in.held < menu::UP || in.held > menu::RIGHT) in.held = menu::NOTHING;
     in.radio = g_radio.isOpen() && g_radio.heard();
     for (int i = 0; i < settings::kChannels; i++) in.channels[i] = g_radio.channel(i);
+    in.missing = g_radio.isOpen() ? "The radio is there but sends nothing" : g_why == RadioPort::Why::STORAGE ? "It looks set to USB Storage" :
+                 g_why == RadioPort::Why::SERIAL ? "It may be set to USB Serial" : g_why == RadioPort::Why::REFUSED ? "Windows won't open the radio" :
+                 "No radio on USB";
     if (key && key == g_config.menuKey && !g_menu.binding()) g_menu.close();
     else g_menu.frame(in, g_config);
     if (!g_menu.isOpen()) return save();
@@ -622,9 +626,16 @@ void hint(pilot::Hint h) {
 
 pilot::Radio readRadio(ULONGLONG now) {
     if (!g_radio.isOpen() && now >= g_radioAt) {
-        g_radioAt = now + 3000;
+        g_radioAt = now + (g_menu.isOpen() ? 1000 : 3000);
         if (g_radio.open(g_config.vendor, g_config.product)) log("the radio is connected");
-        else if (!g_radioSaid) log("no radio with the USB id %04X:%04X", g_config.vendor, g_config.product), g_radioSaid = true;
+        else if (!g_radioSaid || g_menu.isOpen()) {  // (the look at all of USB isn't for a frame in flight)
+            const auto why = g_radio.why(g_config.vendor, g_config.product);
+            if (!g_radioSaid || why != g_why)
+                log("no radio with the USB id %04X:%04X: %s (%lu)", g_config.vendor, g_config.product,
+                    why == RadioPort::Why::STORAGE ? "one seems to be in USB storage mode" : why == RadioPort::Why::SERIAL ? "one may be in USB serial mode" :
+                    why == RadioPort::Why::REFUSED ? "it is there, but Windows won't open it" : "nothing like it is plugged in", g_radio.error());
+            g_why = why, g_radioSaid = true;
+        }
     }
     if (g_radio.isOpen() && !g_radio.poll()) log("the radio is gone");
     pilot::Radio r;

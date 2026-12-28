@@ -3,4 +3,6 @@ EXPORTS
 SetupDiGetClassDevsW=TestGetClassDevs
 SetupDiEnumDeviceInterfaces=TestEnum
 SetupDiGetDeviceInterfaceDetailW=TestDetail
+SetupDiEnumDeviceInfo=TestEnumInfo
+SetupDiGetDeviceInstanceIdW=TestInstance
 SetupDiDestroyDeviceInfoList=TestDestroy

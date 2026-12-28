@@ -10,7 +10,7 @@ The flight is the one of 0.2.0, flown in the game. **Not flown yet:** the drones
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.8.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.9.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.

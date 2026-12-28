@@ -19,6 +19,7 @@ public:
 
     bool open(uint32_t vendor, uint32_t product) {
         close();
+        refused_ = 0;
         wchar_t id[32];
         swprintf(id, 32, L"vid_%04x&pid_%04x", vendor & 0xFFFF, product & 0xFFFF);
         GUID hid;
@@ -39,6 +40,30 @@ public:
         SetupDiDestroyDeviceInfoList(all);
         return isOpen();
     }
+
+    // Why open() found none, by what Windows has on USB now. (An STM32's own ids in the other two modes, so "maybe".)
+    enum class Why { NOT_THERE, STORAGE, SERIAL, REFUSED };
+    Why why(uint32_t vendor, uint32_t product) const {
+        if (refused_) return Why::REFUSED;
+        HDEVINFO all = SetupDiGetClassDevsW(nullptr, L"USB", nullptr, DIGCF_PRESENT | DIGCF_ALLCLASSES);
+        if (all == INVALID_HANDLE_VALUE) return Why::NOT_THERE;
+        wchar_t id[32];
+        swprintf(id, 32, L"VID_%04X&PID_%04X", vendor & 0xFFFF, product & 0xFFFF);
+        Why found = Why::NOT_THERE;
+        SP_DEVINFO_DATA one{};
+        one.cbSize = sizeof(one);
+        for (DWORD i = 0; SetupDiEnumDeviceInfo(all, i, &one); i++) {
+            wchar_t name[256];
+            if (!SetupDiGetDeviceInstanceIdW(all, &one, name, 256, nullptr)) continue;
+            for (wchar_t* p = name; *p; p++) *p = static_cast<wchar_t>(towupper(*p));
+            if (wcsstr(name, id)) { found = Why::REFUSED; break; }  // there as a joystick, and yet not to be had
+            if (wcsstr(name, L"VID_0483&PID_5720")) found = Why::STORAGE;
+            else if (wcsstr(name, L"VID_0483&PID_5740") && found == Why::NOT_THERE) found = Why::SERIAL;
+        }
+        SetupDiDestroyDeviceInfoList(all);
+        return found;
+    }
+    DWORD error() const { return refused_; }  // Windows' error when the radio is there but wouldn't open
 
     void close() {
         if (port_ != INVALID_HANDLE_VALUE) {
@@ -88,12 +113,13 @@ private:
     void take(const wchar_t* path) {
         port_ = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
                             FILE_FLAG_OVERLAPPED, nullptr);
-        if (port_ == INVALID_HANDLE_VALUE) return;
+        if (port_ == INVALID_HANDLE_VALUE) return void(refused_ = GetLastError());
         HIDP_CAPS caps{};
         read_.hEvent = CreateEventW(nullptr, TRUE, FALSE, nullptr);
         if (!read_.hEvent || !HidD_GetPreparsedData(port_, &shape_) ||
             HidP_GetCaps(shape_, &caps) != HIDP_STATUS_SUCCESS || caps.InputReportByteLength > sizeof(report_) ||
             !ranges()) {
+            refused_ = ERROR_BAD_FORMAT;
             close();
             return;
         }
@@ -131,6 +157,7 @@ private:
     PHIDP_PREPARSED_DATA shape_ = nullptr;
     bool waiting_ = false, heard_ = false;
     USHORT size_ = 0;
+    DWORD refused_ = 0;
     LONG least_[kChannels] = {}, most_[kChannels] = {};
     float channels_[kChannels] = {};
     char report_[256];

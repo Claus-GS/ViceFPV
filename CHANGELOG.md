@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.0
+
+- The menu's Controls page shows both sticks and all eight channels moving again, and each stick's row has its bar back in the middle.
+- Without a radio, the menu says what seems to be wrong: nothing on USB, the wrong USB mode, or that Windows won't open it. The log does too.
+
 ## 0.8.0
 
 - All four Kayou Frames drones are in the menu's drone list: the Kayouflip 5", Kayoudur 5" and Kayouloin 7" beside the KayouMini 2.5".

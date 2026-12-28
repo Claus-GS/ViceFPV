@@ -59,7 +59,7 @@ struct Row {
     const char* icon = nullptr;
     bool on = false;         // a switch
     float part = -1;         // a slider: how far along, 0 to 1
-    float mark = -2;         // a stick: where it is now, -1 to 1
+    float mark = -2;         // a stick: where it is now, -1 to 1, in the middle of the row
 };
 struct Hint { char button; const char* text; };  // a Cross, b Circle, x Square, < both arrows
 enum class Prompts { KEYS, XBOX, PLAYSTATION };
@@ -70,12 +70,17 @@ struct Look {
     std::string note;            // in place of the hints, while a row waits for a button
     std::vector<Hint> hints;
     Prompts prompts = Prompts::PLAYSTATION;
+    bool live = false;           // the radio's sticks and channels, moving, under the banner
+    bool radio = false;
+    std::string missing;         // what is wrong while there is no radio
+    float sticks[4] = {};        // roll, pitch, throttle, yaw, as they fly the drone
+    float channels[8] = {};      // CH1 to CH8 as they come in
 };
 
 constexpr uint32_t kGood = 0x7DF5B0FF, kWarn = 0xFFB000FF;
 
 namespace in {
-constexpr float X = 48, Y = 40, W = 360, BANNER = 84, STATUS = 36, LIST = 352, ROW = 44, FOOT = 66;
+constexpr float X = 48, Y = 40, W = 360, BANNER = 84, STATUS = 36, LIST = 352, ROW = 44, FOOT = 66, LIVE = 128;
 constexpr uint32_t WHITE = 0xFFF4F8FF, SUN = 0xFFD45AFF, TIP = 0xFFD3E4FF, HINT = 0xE8BFD4FF, BACK = 0x1C0B26F2, DARK = 0x120619FF,
                    HOT = 0xD01870FF, OFF = 0xB98AA8FF, TRACK = 0xFFFFFF33, INK = 0x1C0B26FF, SHADE = 0x3A1040FF, BAR = 0x8A4A80FF;
 }
@@ -96,7 +101,7 @@ public:
     void draw(const Look& look, const std::vector<Row>& rows, int hot, int first) {
         using namespace in;
         const int n = int(rows.size()), shown = std::min(int(LIST / ROW), n);
-        const float top = Y + BANNER + (look.status.empty() ? 0 : STATUS) + 6, h = ROW * float(shown), foot = top + h + 6;
+        const float top = Y + BANNER + (look.status.empty() ? 0 : STATUS) + (look.live ? LIVE : 0) + 6, h = ROW * float(shown), foot = top + h + 6;
         box(X, Y + 4, W, foot + FOOT - Y - 4, BACK, 10);
         banner(look.title);
         if (!look.status.empty()) {
@@ -105,6 +110,7 @@ public:
             const Fit t = fit(ROWS, look.status, 15, 12, W - 54);
             words(ROWS, t.text, X + 36, mid, t.size, look.statusColor);
         }
+        if (look.live) live(look, Y + BANNER + (look.status.empty() ? 0 : STATUS));
         for (int i = 0; i < shown; i++) row(rows[size_t(first + i)], top + ROW * float(i), first + i == hot);
         if (n > shown) box(X + W - 5, top + h * float(first) / float(n), 3, h * float(shown) / float(n), BAR, 1.5f);
         box(X, foot, W, FOOT, DARK, 10), box(X, foot, W, 20, DARK);  // (its upper corners are square)
@@ -178,6 +184,37 @@ private:
         words(BIG, t.text, X + 18, mid, t.size, WHITE);
     }
 
+    // The radio as it is now: both sticks as in mode 2 (left: throttle and yaw), and every channel between them.
+    void live(const Look& look, float y) {
+        using namespace in;
+        constexpr float SIZE = 100;
+        const float top = y + 14;
+        if (!look.radio) {
+            box(X + 18, top, W - 36, SIZE, TRACK, 8, 1.5f);
+            words(ROWS, look.missing, X + W / 2, top + 36, 17, kWarn, 1);
+            return words(SMALL, "Plug it in, turn it on, pick USB Joystick", X + W / 2, top + 63, 15, TIP, 1);
+        }
+        stick(X + 18, top, SIZE, look.sticks[3], look.sticks[2]), stick(X + W - 18 - SIZE, top, SIZE, look.sticks[0], look.sticks[1]);
+        const float left = X + 18 + SIZE + 12, wide = W - 36 - 2 * SIZE - 24, from = left + 13, track = wide - 13;
+        for (int i = 0; i < 8; i++) {
+            const float mid = top + 6 + 12.57f * float(i), v = std::clamp(look.channels[i], -1.f, 1.f), zero = from + track / 2;
+            words(ROWS, std::string(1, char('1' + i)), left, mid, 12, TIP);
+            box(from, mid - 3, track, 6, TRACK, 3);
+            const float to = zero + track / 2 * v, w = std::fabs(to - zero);
+            if (w >= 1) box(std::min(zero, to), mid - 3, w, 6, SUN);
+            box(zero - 0.75f, mid - 4, 1.5f, 8, WHITE);
+        }
+    }
+    void stick(float x, float y, float size, float across, float up) {
+        using namespace in;
+        const float half = size / 2, reach = half - 11, cx = x + half, cy = y + half;
+        const float px = cx + reach * std::clamp(across, -1.f, 1.f), py = cy - reach * std::clamp(up, -1.f, 1.f);
+        box(x, y, size, size, DARK, 12), box(x, y, size, size, BAR, 12, 1.5f);
+        box(cx - 0.75f, y + 8, 1.5f, size - 16, TRACK), box(x + 8, cy - 0.75f, size - 16, 1.5f, TRACK);
+        if (std::hypot(px - cx, py - cy) > 2) stroke(cx, cy, px, py, 5, HOT);
+        box(px - 9, py - 9, 18, 18, HOT, 9), box(px - 9, py - 9, 18, 18, SUN, 9, 2.5f);
+    }
+
     void row(const Row& r, float y, bool hot) {
         using namespace in;
         float x = X + 18, right = X + W - 18;
@@ -219,8 +256,9 @@ private:
             const float w = track * std::min(1.f, r.part);
             if (w >= 1) box(X + 18, y + ROW - 7, w, 3, ink, w >= 3 ? 1.5f : 0.f);
         } else if (r.mark >= -1.5f) {
-            box(X + 18, y + ROW - 7, track, 3, TRACK, 1.5f);
-            box(X + 18 + (track - 8) * (std::clamp(r.mark, -1.f, 1.f) + 1) / 2, y + ROW - 9.5f, 8, 8, ink, 4);
+            const float at = X + 130, half = 36;
+            box(at - half, mid - 2, half * 2, 4, TRACK, 2);
+            box(at + (half - 2) * std::clamp(r.mark, -1.f, 1.f) - 2, mid - 8, 4, 16, ink, 2);
         }
     }
 

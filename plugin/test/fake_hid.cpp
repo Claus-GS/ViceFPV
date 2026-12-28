@@ -19,6 +19,12 @@ API BOOL WINAPI TestDetail(HDEVINFO, void*, SP_DEVICE_INTERFACE_DETAIL_DATA_W* d
     wcscpy(d->DevicePath, n++ % 2 ? L"\\\\.\\pipe\\HID#VID_1209&PID_4F54" : L"\\\\.\\pipe\\HID#VID_054C&PID_0CE6");
     return TRUE;
 }
+// On USB: a mouse, and the radio while it is in storage mode
+API BOOL WINAPI TestEnumInfo(HDEVINFO, DWORD i, void*) { return i < 2; }
+API BOOL WINAPI TestInstance(HDEVINFO, void*, WCHAR* name, DWORD, DWORD*) {
+    static int n;
+    return wcscpy(name, n++ % 2 ? L"USB\\VID_0483&PID_5720\\1" : L"USB\\VID_046D&PID_C077\\1"), TRUE;
+}
 API BOOL WINAPI TestDestroy(HDEVINFO) { return TRUE; }
 #else
 API void WINAPI TestGuid(GUID*) {}

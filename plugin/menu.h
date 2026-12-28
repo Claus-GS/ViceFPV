@@ -20,6 +20,7 @@ struct Input {
     int key = 0;             // a keyboard key pressed since the last frame (a Windows key code), for a new binding
     uint32_t pad = 0;        // the pad's buttons held now
     bool radio = false;      // there is one
+    const char* missing = "No radio on USB";  // while there is none: what is wrong
     float channels[settings::kChannels] = {};
     float time = 0;          // seconds since the last frame
     panel::Prompts prompts = panel::Prompts::PLAYSTATION;  // what is in the player's hands, for the foot's buttons
@@ -65,7 +66,7 @@ public:
         std::vector<panel::Row> shown;
         if (page_ == kHome) {
             look.title = "ViceDrone";
-            look.status = in.radio ? "Radio connected, the drone waits" : "No radio: plug it in, USB Joystick";
+            look.status = in.radio ? std::string("Radio connected, the drone waits") : std::string(in.missing);
             look.statusColor = in.radio ? panel::kGood : panel::kWarn;
             const int p = settings::preset(c);
             const std::string values[kPages] = {p < 0 ? "Your own" : settings::kPresets[p].name, settings::kayouMini(c) ? "KayouMini 2.5" : "Your own",
@@ -90,6 +91,11 @@ public:
             }
             if (binding()) shown[size_t(row_[page_])].tip = ask(r);
         }
+        if (page_ == kControls) {
+            look.live = true, look.radio = in.radio, look.missing = in.missing;
+            for (int i = 0; i < 4; i++) look.sticks[i] = in.channels[c.at[i]] * (c.back[i] ? -1.f : 1.f);
+            for (int i = 0; i < settings::kChannels; i++) look.channels[i] = in.channels[i];
+        }
         const int hot = row_[page_];
         first_ = panel::scroll(first_, hot, int(shown.size()));
         look.tip = shown[size_t(hot)].tip;
@@ -99,7 +105,7 @@ public:
     int page() const { return page_; }
     int row() const { return row_[page_]; }
     void go(int page, int row) { page_ = page, row_[page] = row, first_ = 0; }
-    static constexpr int kPages = 5, kHome = kPages;  // (the first page, which leads to the others)
+    static constexpr int kPages = 5, kControls = 4, kHome = kPages;  // (the first page, which leads to the others)
 
 private:
     enum Kind { NUMBER, SWITCH, PRESET, MODEL, DRONE, AXIS, ARM, KEY, PAD };
