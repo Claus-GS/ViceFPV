@@ -8,7 +8,7 @@ The race stays the game's: its drone, gates, clock, crashes and results. ViceDro
 
 ## Install
 
-1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.11.0.zip`.
+1. Close the game. In ViceHook's folder: `install.bat -Mod path\to\ViceDrone-0.12.0.zip`.
    By hand: copy `ViceDrone.asi` from the zip into the mods folder, beside `ViceHook.dll`.
 2. Plug the radio in and pick **USB Joystick (HID)** on it.
 3. Start a drone race. When the view is the drone's: throttle down, then up.
@@ -49,7 +49,8 @@ It is all kept in `ViceDrone.ini` beside the `.asi`, which you can edit too: it 
 - **Outside the race's drone:** two natives, twice a second. No thread, no drawing.
 - **In flight:** about ten natives a frame and a few microseconds of sums. The menu is only drawn while it is open. After each race
   `ViceHook.log` says how smooth it ran and what this mod took.
-- It hooks nothing and changes nothing in the game's code or memory.
+- The game doesn't let mods into every frame. So the view is turned on in every frame it draws, through one call of the game's camera that
+  ViceDrone leads through itself from the first drone race on. Other mods' hooks there (ViceUnleashed's) go on working. Nothing else is hooked.
 - **ViceUnleashed:** it takes the race's drone (`dzy200`) for a helicopter, so its air camera is on in the races. That camera only
   moves the game's own view, and ViceDrone shows one of its own, so it stands aside. With F7 or `fpv=0` it is back. Its menu stays on R1 + D-pad up.
 - **ViceShift** has its menu on R1 + D-pad right as well. In a drone race both could open: with both installed, pick other buttons here.

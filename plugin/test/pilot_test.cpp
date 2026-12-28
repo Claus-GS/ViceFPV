@@ -1,4 +1,5 @@
 // The flight and the race's rules in a stand-in game: no GTA, no Windows. scripts/build.sh runs it.
+#include "../between.h"
 #include "../menu.h"
 #include "../pilot.h"
 
@@ -109,6 +110,70 @@ static void flight() {
         const quad::Quat k = quad::heading(a.z) * quad::turn({a.x, 0, 0}) * quad::turn({0, a.y, 0});
         CHECK(quad::length(quad::up(q) - quad::up(k)) + quad::length(quad::forward(q) - quad::forward(k)) < 5e-3f, "angles");
     }
+}
+
+// The view on every drawn frame, with ticks missing, held against the flight with none missing. LATE: the game's camera shows
+// each tick's word a frame later. FILL: between.h on; else the picture as it was up to 0.11.0.
+struct Smooth { float worst = 0, jerk = 0; int turned = 0, others = 0; };
+static Smooth drawn(int every, bool fill, bool late, bool moveSticks) {
+    constexpr float kFrame = 1 / 60.f;
+    const quad::Setup c;
+    quad::Drone all, ours;
+    all.reset({}, 0.3f), ours.reset({}, 0.3f);
+    between::Rule rule;
+    between::Word w;
+    between::Axes game{}, gameWas{};
+    Smooth s;
+    Vec was, stepWas;
+    for (int i = 0; i < 900; i++) {
+        const float t = float(i) * kFrame;
+        quad::Sticks k{0.6f, -0.3f, 0.2f, 0.5f};
+        if (moveSticks) k = {0.8f * std::sin(t * 3), 0.6f * std::cos(t * 4), 0.4f * std::sin(t * 2), 0.5f};
+        all.step(k, c, kFrame);
+        gameWas = game;
+        if (every == 0 || i % every != every - 1) {  // a tick
+            const float missed = rule.since();
+            ours.step(k, c, kFrame + (fill ? missed : every && i % every == 0 && i ? kFrame : 0));
+            w.on = true, w.count++, w.drone = ours, w.sticks = k, w.quad = c, w.tilt = 25;
+            game = between::axes(between::view(w, 0));
+        }
+        between::Axes a = late && i ? gameWas : game;
+        if (fill) {
+            const auto did = rule.frame(w, a, kFrame);
+            s.turned += did == between::Did::TURNED, s.others += did == between::Did::NOT_OURS;
+        }
+        const between::Axes right = between::axes(all.q * quad::turn({25 * quad::kRad, 0, 0}));
+        if (i > 30) s.worst = std::max(s.worst, quad::length(a.forward - right.forward));
+        const Vec step = a.forward - was;
+        if (i > 30) s.jerk = std::max(s.jerk, quad::length(step - stepWas));
+        was = a.forward, stepWas = step;
+    }
+    return s;
+}
+static void inBetween() {
+    const Smooth clean = drawn(0, true, false, true), none = drawn(0, false, false, true);
+    CHECK(clean.turned == 0 && clean.others == 0 && clean.worst == 0 && none.worst == 0, "nothing missing: not one frame is touched");
+    for (const int every : {2, 3, 4, 11}) {
+        const Smooth before = drawn(every, false, false, true), now = drawn(every, true, false, true), steady = drawn(every, true, false, false);
+        printf("  a tick missing every %2d frames: a step of the view is off by up to %.4f, was %.4f; with all there %.4f\n", every, now.jerk, before.jerk, none.jerk);
+        CHECK(now.turned == 900 / every && now.others == 0, "every missing frame is turned");
+        CHECK(now.jerk < before.jerk * 0.35f && now.jerk < none.jerk + 0.012f, "and moves on as if it were there");
+        CHECK(steady.worst < 2e-3f, "sticks held: the very same view");
+        const Smooth late = drawn(every, true, true, true);
+        CHECK(late.others == 0 && late.jerk < before.jerk * 0.35f, "the same where the game shows a tick's word a frame late");
+    }
+    between::Rule rule;
+    between::Word w;
+    between::Axes a = between::axes(quad::heading(2)), b = a;
+    CHECK(rule.frame(w, a, 0.02f) == between::Did::NOTHING, "nothing to turn");
+    w.on = true, w.count = 1, w.sticks.roll = 1, w.drone.reset({}, 0);
+    CHECK(rule.frame(w, a, 0.02f) == between::Did::NOT_OURS && rule.frame(w, a, 0.02f) == between::Did::NOT_OURS &&
+          quad::length(a.forward - b.forward) == 0, "another camera's picture stays as it is");
+    const between::Axes start = between::axes(between::view(w, 0));
+    between::Axes one = start, two = start;
+    for (int i = 0; i < 40; i++) one = start, rule.frame(w, one, 0.02f);
+    rule.frame(w, two, 0.02f);
+    CHECK(quad::length(one.up - two.up) == 0, "the scripts held for long: the view stops after a tenth of a second");
 }
 
 static void race() {
@@ -328,7 +393,7 @@ static void menuTest() {
 }
 
 int main() {
-    flight(), race(), view(), menuTest();
+    flight(), inBetween(), race(), view(), menuTest();
     quad::Drone d;
     d.reset({}, 0);
     quad::Setup c;

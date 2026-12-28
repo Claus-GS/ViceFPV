@@ -3,7 +3,8 @@
 // Out of the race's drone it does nothing but ask, twice a second, what the player sits in. In it, it opens the radio
 // (radio.h), and each frame gives the drone its speed and attitude and turns one script camera (pilot.h, quad.h). The
 // menu (menu.h) opens there only.
-// It changes nothing in the game's code or memory and hooks nothing. It only calls natives, through ViceHook.
+// Between those frames, on every other frame the game draws, it turns the picture on (between.h). For that the game's
+// one call that hands on the finished camera frame is led through eachframe.h, from the first drone race on.
 #include <windows.h>
 
 #include <cstdarg>
@@ -16,6 +17,7 @@
 #include <utility>
 #include <vector>
 
+#include "eachframe.h"
 #include "menu.h"
 #include "pilot.h"
 #include "radio.h"
@@ -64,6 +66,8 @@ struct PadState { WORD buttons; BYTE triggers[2]; SHORT sticks[4]; };
 BOOL (*pPad)(PadState*);                               // (0.6.0)
 int (*pOwnInput)(HMODULE, const char*, uint32_t);      // (0.21.0)
 BOOL (*pDisownInput)(int);
+
+eachframe::Host g_host;
 
 HMODULE g_module;
 
@@ -354,6 +358,7 @@ menu::Menu g_menu;
 Ent g_other;           // what the player sits in when it isn't the race's drone
 ULONGLONG g_lookAt;    // when to look at the seat, or for the radio, again
 ULONGLONG g_radioAt;
+int g_toldTurned, g_toldLeft;  // eachframe's counts when this race began
 int g_frame;                  // the game's count at the last look, in the drone
 float g_pace = 1;             // the game's frames to each of ours, lately
 bool g_wanted = true, g_radioSaid, g_heardSaid;
@@ -511,7 +516,8 @@ struct Cost {
         if (gap > 25) slow++, slowEarly += double(now - began) * unit < 10000;
     }
     static void share(const char* when, int got, int of) {
-        log("%s the game let mods into %d of its %d frames (%.0f %%)", when, got, of, 100.0 * got / std::max(of, 1));
+        log("%s the game let mods into %d of its %d frames (%.0f %%); in between the view was turned %d times; %d frames were another camera's",
+            when, got, of, 100.0 * got / std::max(of, 1), eachframe::g_turned - g_toldTurned, eachframe::g_left - g_toldLeft);
     }
     void say() const {
         if (frames < 60) return;
@@ -581,6 +587,7 @@ pilot::Radio readRadio(ULONGLONG now) {
 
 void leave(bool there) {
     if (!g_game.drone.valid()) return;
+    eachframe::tell({});
     g_pilot.stop(there);
     g_radio.close();
     pKeysOff(onKey);
@@ -608,6 +615,10 @@ DWORD tick() {
         pKeysOn(onKey);
         g_pilot.sit();
         log("in the race's drone");
+        const bool first = !eachframe::g_tried;
+        const char* why = eachframe::start(g_host);
+        if (first) log(why ? "the view can't be turned on every drawn frame: %s" : "the view is turned on every drawn frame", why);
+        g_toldTurned = eachframe::g_turned, g_toldLeft = eachframe::g_left;
     }
     const LONGLONG from = Cost::clock();
     if (!exists(g_game.drone)) return leave(false), 0;
@@ -617,13 +628,17 @@ DWORD tick() {
         if (!(seat() == g_game.drone)) return leave(true), 0;
     }
     // ViceHook runs plugins from one of the game's own scripts, and that one needn't come by in every frame (45 of 60 were
-    // seen). The flight has to go on for the frames in between as well, or it runs slow. They are spread over all the
-    // frames we get: made up for all at once they would be a jerk. With none missing the pace is exactly 1.
+    // seen). The flight has to go on for the frames in between as well, or it runs slow. Where the view was turned on in
+    // them (eachframe.h), this frame takes up exactly where that got to. Else they are spread over all the frames we get:
+    // made up for all at once they would be a jerk. With none missing both are the frame's own length.
     const int count = frameCount(), passed = g_frame ? std::clamp(count - g_frame, 1, 8) : 1;
     g_frame = count, g_cost.passed += passed, g_pace += (float(passed) - g_pace) * 0.05f;
-    const float time = std::clamp(frameTime() * g_pace, 0.f, 0.5f);
+    const float time = std::clamp(eachframe::live() ? frameTime() + eachframe::g_since : frameTime() * g_pace, 0.f, 0.5f);
     controls(time);
-    g_pilot.frame(readRadio(now), g_config.fly, g_wanted, time);
+    const pilot::Radio radio = readRadio(now);
+    g_pilot.frame(radio, g_config.fly, g_wanted, time);
+    if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
+    else if (eachframe::g_on) eachframe::tell({});
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
     if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceDrone", 0xF0000);  // both triggers, both sticks
     if (g_config.fly.cross && g_pilot.showing()) cross();
@@ -632,7 +647,7 @@ DWORD tick() {
     return 0;
 }
 
-void onUnload() { leave(exists(g_game.drone)); }
+void onUnload() { leave(exists(g_game.drone)), eachframe::stop(); }
 
 void scriptMain() {
     findIni();
@@ -650,6 +665,7 @@ bool find(HMODULE from, const char* name, F& out) {
 bool resolve() {
     const HMODULE vh = GetModuleHandleW(L"ViceHook.dll");
     if (!vh) return false;
+    find(vh, "getGameBase", g_host.base), find(vh, "memRead", g_host.read), find(vh, "getGameVersion", g_host.version);
     find(vh, "unloadHandlerRegister", pOnUnload), find(vh, "holdGamePad", pHoldPad), find(vh, "getPadState", pPad);
     find(vh, "getPadKind", pPadKind), find(vh, "preloadTextures", pPreload);
     find(vh, "inputOwnerPush", pOwnInput), find(vh, "inputOwnerPop", pDisownInput);

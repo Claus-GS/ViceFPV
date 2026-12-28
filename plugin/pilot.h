@@ -34,6 +34,7 @@ public:
 
     bool flying() const { return on_; }
     bool moving() const { return on_ && up_; }  // by the sticks, now
+    const quad::Drone& drone() const { return drone_; }
     bool showing() const { return cam_; }  // the picture is the drone's camera's
     Hint hint() const { return hint_; }
 

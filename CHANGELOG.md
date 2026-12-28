@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.0
+
+- The view turns on every frame the game draws, also in those it lets no mod into. Up to now it stood still in them and then caught up,
+  about five times a second: the twitch. The flight's own sums carry it on, so the flight stays 0.2.0's.
+- For that ViceDrone now leads one call of the game's camera through itself, from the first drone race on, as ViceUnleashed does for its
+  air camera. Both work together, in either order. In another game build than 1.0.2.1 it changes nothing and flies as 0.11.0.
+
 ## 0.11.0
 
 - One drone, one flight: 0.2.0's, with its rates. The Rates and Drone pages and the arm switch are gone. Their lines leave the ini, and

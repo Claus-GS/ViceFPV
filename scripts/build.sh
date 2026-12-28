@@ -26,7 +26,10 @@ if command -v wine > /dev/null; then
   $CXX "${W[@]}" -shared -DFAKE_SETUPAPI -o $D/setupapi.dll $T/fake_hid.cpp $T/setupapi.def
   $CXX "${W[@]}" -o $D/whole_test.exe $T/whole_test.cpp
   cp build/ViceDrone.asi $D/
-  (cd $D && env -i PATH="$PATH" HOME="$HOME" WINEPREFIX="${WINEPREFIX:-$HOME/.wine}" WINEDEBUG=-all WINEDLLOVERRIDES="hid,setupapi=n;mscoree,mshtml=" timeout 100 wine whole_test.exe)
+  for order in alone other-first other-last; do  # another mod's hook on the same call of the game's camera: none, before ours, after ours
+    echo "-- $order"
+    (cd $D && env -i PATH="$PATH" HOME="$HOME" WINEPREFIX="${WINEPREFIX:-$HOME/.wine}" WINEDEBUG=-all WINEDLLOVERRIDES="hid,setupapi=n;mscoree,mshtml=" timeout 100 wine whole_test.exe $order)
+  done
 fi
 echo "== zip"
 S=build/stage

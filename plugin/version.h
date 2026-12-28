@@ -1,6 +1,6 @@
 #pragma once
 #define VD_VERSION_MAJOR 0
-#define VD_VERSION_MINOR 11
+#define VD_VERSION_MINOR 12
 #define VD_VERSION_PATCH 0
 #define VD_STR2(x) #x
 #define VD_STR(x) VD_STR2(x)

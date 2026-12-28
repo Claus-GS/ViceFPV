@@ -17,6 +17,50 @@ static bool g_there;
 static uint16_t g_ch[8] = {1024, 1024, 0, 1024, 0, 0, 0, 0};
 
 static void (*g_key)(int, bool);
+// The game's camera manager and the function it hands its frame to, at their places in an image of the game's size: the
+// manager copies the frame to its stack, calls, and here gives back what the frame then was.
+constexpr size_t kCall = 0x00C6CB20, kHandOff = 0x00F51CB0, kStep = 0x0ABBEF4C;
+static void (*g_manager)(float*);
+static void makeGame() {
+    auto* b = static_cast<uint8_t*>(VirtualAlloc(nullptr, 0x0B06D000, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    const uint8_t before[] = {0x56, 0x57, 0x53, 0x48, 0x89, 0xCB, 0x48, 0x81, 0xEC, 0x60, 2, 0, 0, 0x48, 0x8D, 0xBC, 0x24, 0xD0, 1, 0, 0,
+                              0x48, 0x89, 0xDE, 0xB9, 0x60, 0, 0, 0, 0xF3, 0xA4, 0x48, 0x8D, 0x8C, 0x24, 0xD0, 1, 0, 0, 0xE8};
+    const uint8_t after[] = {0x48, 0x8D, 0xB4, 0x24, 0xD0, 1, 0, 0, 0x48, 0x89, 0xDF, 0xB9, 0x60, 0, 0, 0, 0xF3, 0xA4,
+                             0x48, 0x81, 0xC4, 0x60, 2, 0, 0, 0x5B, 0x5F, 0x5E, 0xC3};
+    const uint8_t handOff[] = {0x56, 0x57, 0x48, 0x81, 0xEC, 0xF8, 0, 0, 0, 0x48, 0x81, 0xC4, 0xF8, 0, 0, 0, 0x5F, 0x5E, 0xC3};
+    uint8_t* const start = b + kCall + 1 - sizeof(before);
+    const int32_t rel = int32_t(kHandOff - (kCall + 5));
+    memcpy(start, before, sizeof(before)), memcpy(b + kCall + 1, &rel, 4), memcpy(b + kCall + 5, after, sizeof(after));
+    memcpy(b + kHandOff, handOff, sizeof(handOff)), memcpy(b + kStep, &S->dt, 4);
+    g_manager = reinterpret_cast<void (*)(float*)>(reinterpret_cast<void*>(start)), S->game = b;
+}
+// Another mod that leads the same call through itself, as ViceUnleashed does: it counts, and passes the frame on.
+static int32_t* g_other;
+static int g_draws;  // since it came
+static void otherMod() {
+    static uint8_t* page;
+    for (uint8_t* p = S->game - 0x10000; !page; p -= 0x10000)
+        page = static_cast<uint8_t*>(VirtualAlloc(p, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE));
+    uint8_t* const call = S->game + kCall;
+    int32_t rel;
+    memcpy(&rel, call + 1, 4);
+    const uint8_t* const to = call + 5 + rel;
+    const uint8_t code[] = {0xFF, 0x05, 0xFA, 0, 0, 0, 0xFF, 0x25, 0xFC, 0, 0, 0};  // inc dword [+100h]; jmp [+108h]
+    memcpy(page, code, sizeof(code)), memcpy(page + 0x108, &to, 8), g_other = reinterpret_cast<int32_t*>(page + 0x100);
+    rel = int32_t(page - (call + 5)), memcpy(call + 1, &rel, 4);
+}
+// What the game draws now: its camera as the script last turned it, then what comes out of the manager's call.
+struct Drawn { float in[24], out[24]; };
+static Drawn draw() {
+    const float x = S->camRot[0], y = S->camRot[1], z = S->camRot[2];
+    const float cx = std::cos(x), sx = std::sin(x), cy = std::cos(y), sy = std::sin(y), cz = std::cos(z), sz = std::sin(z);
+    Drawn d{{cz * cy - sz * sx * sy, sz * cy + cz * sx * sy, -cx * sy, 0, -sz * cx, cz * cx, sx, 0,
+             cz * sy + sz * sx * cy, sz * sy - cz * sx * cy, cx * cy, 0, 11, 12, 13, 14, 90, 1, 2, 3, 4, 5, 6, 7}, {}};
+    memcpy(d.out, d.in, sizeof(d.in)), g_manager(d.out), g_draws += g_other != nullptr;
+    return d;
+}
+static float off(const float* a, const float* b) { float s = 0; for (int i = 0; i < 12; i++) s += std::fabs(a[i] - b[i]); return s; }
+
 static void type(int vk);
 static void hold(uint16_t pad, int n);
 static std::string ini(const wchar_t* section, const wchar_t* key) {
@@ -40,6 +84,7 @@ static void frames(int n) {
         }
         S->text[0] = 0;
         g_tick();
+        for (int k = 0; k <= S->skip; k++) draw();
         for (int k = 0; k < 3; k++) S->at[k] += S->v[k] * S->dt * float(1 + S->skip);
     }
 }
@@ -47,7 +92,8 @@ static void frames(int n) {
 static void type(int vk) { g_key(vk, false), frames(1), g_key(vk, true), frames(1); }
 static void hold(uint16_t pad, int n) { S->pad = pad, frames(n), S->pad = 0, frames(2); }
 
-int main() {
+int main(int argc, char** argv) {
+    const bool first = argc > 1 && !strcmp(argv[1], "other-first"), last = argc > 1 && !strcmp(argv[1], "other-last");
     setvbuf(stdout, nullptr, _IONBF, 0);
     // an ini that began in 0.1.0 and went through 0.3.0 to 0.5.0, as the first player's did
     DeleteFileW(L"ViceDrone.ini");
@@ -66,6 +112,10 @@ int main() {
     g_tick = reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "tick")));
     g_key = reinterpret_cast<void (*)(int, bool)>(reinterpret_cast<void*>(GetProcAddress(vh, "key")));
     const auto unload = reinterpret_cast<void (*)()>(reinterpret_cast<void*>(GetProcAddress(vh, "runUnload")));
+    makeGame();
+    if (first) otherMod();
+    uint8_t call[8];
+    memcpy(call, S->game + kCall, 8);
     const HMODULE asi = LoadLibraryW(L"ViceDrone.asi");
     CHECK(asi != nullptr, "the plugin loads");
     if (!asi) return 1;
@@ -83,8 +133,11 @@ int main() {
     CHECK(S->natives == 2 && S->waited == 500, "in a car the same");
     CHECK(!S->moves && !S->holds && !S->cam, "and nothing else");
 
+    CHECK(!memcmp(call, S->game + kCall, 8), "and the game's code is as it was");
     S->seat = 200, frames(3);
+    CHECK(memcmp(call, S->game + kCall, 8) != 0, "in the drone: every drawn frame comes by");
     CHECK(!S->cam && !S->moves && !S->holds, "the drone still under the map: left alone");
+    if (last) otherMod();
     S->at[2] = 30, frames(5);
     CHECK(strstr(S->text, "no radio") && !S->moves && !S->holds, "no radio: it says so, and the pad flies as ever");
 
@@ -123,6 +176,23 @@ int main() {
         };
         const float all = turned(0, 24), half = turned(1, 12);
         CHECK(all > 0.05f && std::fabs(half - all) < 0.12f * all, "every other frame missing: the same turn");
+    }
+    // every drawn frame
+    {
+        g_ch[0] = 1024 + 400, g_ch[3] = 1024, frames(20);
+        g_tick();
+        const Drawn same = draw(), one = draw(), two = draw();
+        CHECK(off(same.in, same.out) == 0, "a frame we were let into is the game's own");
+        CHECK(off(one.in, one.out) > 0.05f && off(one.out, two.out) > 0.05f, "the next ones turn on, though no script ran");
+        CHECK(!memcmp(one.in + 12, one.out + 12, 48), "and only turn: place and lens are the game's");
+        S->skip = 2, g_tick(), S->skip = 0;
+        const Drawn then = draw();
+        CHECK(off(two.out, then.out) < 1.5f * off(one.out, two.out) && off(two.out, then.out) > 0.5f * off(one.out, two.out), "and the next tick goes on from there");
+        const float held = S->camRot[2];
+        S->camRot[2] += 1;
+        const Drawn other = draw(), again = draw();
+        CHECK(off(other.in, other.out) == 0 && off(again.in, again.out) == 0, "another camera's picture is left alone");
+        S->camRot[2] = held, g_ch[0] = 1024, frames(5);
     }
     // the cross
     S->rects = 0, frames(1);
@@ -164,6 +234,7 @@ int main() {
 
     S->seat = 0, Sleep(300), S->moves = 0, frames(1);
     CHECK(!S->cam && !S->moves && S->destroyed == 3 && !S->hidden, "out of the drone: the camera is gone");
+    { draw(); const Drawn d = draw(); CHECK(off(d.in, d.out) == 0, "and the picture is the game's"); }
     S->natives = S->holds = 0, frames(1);
     CHECK(S->natives == 2 && !S->holds && S->waited == 500, "and it sleeps again");
     CloseHandle(g_pipe), openPipe();
@@ -178,7 +249,11 @@ int main() {
     CHECK(!S->rects && S->cam, "cross=0: no cross");
     unload();
     CHECK(!S->cam, "a reload in flight leaves nothing behind");
+    CHECK(last || !memcmp(call, S->game + kCall, 8), "and the game's code is as it was");
     FreeLibrary(asi);
+    const int had = g_other ? *g_other : 0;
+    const Drawn d = draw();
+    CHECK(off(d.in, d.out) == 0 && (!g_other || (had + 1 == g_draws && *g_other == had + 1)), "another mod's hook there saw every frame, and goes on");
     CHECK(S->unregistered && S->bad == 0, "every native got the cells it takes");
     printf("%d checks, %d failed\n", g_all, g_bad);
     return g_bad != 0;

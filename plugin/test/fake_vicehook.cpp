@@ -55,6 +55,9 @@ __declspec(dllexport) void drawTextFont(const char* t, float, float, float, uint
 static int there(const char* path, int id) { return GetFileAttributesA(path) == INVALID_FILE_ATTRIBUTES ? -1 : id; }
 __declspec(dllexport) int createTexture(const char* path) { return there(path, S.textures++); }
 __declspec(dllexport) int createFont(const char* path, int, BOOL) { return there(path, 64 + S.fonts++); }
+__declspec(dllexport) void* getGameBase() { return S.game; }
+__declspec(dllexport) uint32_t getGameVersion() { return 1794606036u; }
+__declspec(dllexport) BOOL memRead(const void* from, void* to, size_t n) { memcpy(to, from, n); return TRUE; }
 __declspec(dllexport) int getPadKind() { return 2; }
 __declspec(dllexport) void logLine(const char* t) { printf("  log: %s\n", t); }
 __declspec(dllexport) void drawText(const char* t, float, float, float, uint32_t, int) { strncpy(S.text, t, 99); }
