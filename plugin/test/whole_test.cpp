@@ -109,20 +109,20 @@ int main() {
     S->rects = 0, frames(1);
     CHECK(S->rects == 4, "a cross in the middle of the picture");
     // the menu
-    S->rects = 0, hold(0x0008, 60), hold(0x0200, 60);
-    CHECK(!S->rects && !S->owner, "D-pad right alone, or R1 alone, opens nothing");
+    S->panels = 0, hold(0x0008, 60), hold(0x0200, 60);
+    CHECK(!S->panels && !S->owner, "D-pad right alone, or R1 alone, opens nothing");
     hold(0x0208, 20);
-    CHECK(!S->rects, "nor both for a moment");
+    CHECK(!S->panels, "nor both for a moment");
     S->moves = 0, hold(0x0208, 40);
-    CHECK(S->rects && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
+    CHECK(S->panels && S->owner && S->cam, "R1 and D-pad right held: the menu, over the drone's view");
     S->moves = 0, frames(20);
     CHECK(!S->moves && std::fabs(S->rot[0]) + std::fabs(S->rot[1]) < 0.01f && S->v[2] == 0, "the drone waits, level");
     hold(0x0002, 2), hold(0x0002, 2), hold(0x0008, 2);  // down, down, right: roll max
     CHECK(ini(L"rates", L"roll") == "70 670 0", "written only when the menu closes");
     S->pad = 0x2000, frames(3);
     CHECK(S->owner, "Circle closes it, and the game doesn't get that Circle");
-    S->pad = 0, frames(2), S->rects = 0, frames(2);
-    CHECK(!S->owner && !S->rects, "let go: the buttons are the game's");
+    S->pad = 0, frames(2), S->panels = 0, frames(2);
+    CHECK(!S->owner && !S->panels, "let go: the buttons are the game's");
     CHECK(ini(L"rates", L"roll") == "70 680 0", "and the change is in the ini");
     S->moves = 0, frames(5);
     CHECK(!S->moves && strstr(S->text, "throttle down"), "the throttle has to come down first");

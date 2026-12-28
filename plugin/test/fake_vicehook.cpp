@@ -47,7 +47,7 @@ __declspec(dllexport) BOOL getPadState(uint16_t* p) { memset(p, 0, 12), *p = S.p
 __declspec(dllexport) void blockGameInput(uint32_t) { S.blocks++; }
 __declspec(dllexport) int inputOwnerPush(HMODULE, const char*, uint32_t) { return S.owner = 9; }
 __declspec(dllexport) BOOL inputOwnerPop(int id) { if (id == S.owner) S.owner = 0; return TRUE; }
-__declspec(dllexport) void drawRect(float, float, float, float, uint32_t) { S.rects++; }
+__declspec(dllexport) void drawRect(float, float, float w, float, uint32_t) { S.rects++, S.panels += w > 0.1f; }
 __declspec(dllexport) void logLine(const char* t) { printf("  log: %s\n", t); }
 __declspec(dllexport) void drawText(const char* t, float, float, float, uint32_t, int) { strncpy(S.text, t, 99); }
 __declspec(dllexport) void nativeInit(uint64_t id) { g_id = id, g_args.clear(); }
