@@ -493,7 +493,7 @@ static void menuTest() {
     press(OK), run(7);
     CHECK(!m.binding() && c.at[1] == 3, "no stick moved: as it was");
     // the pad: one button isn't enough
-    m.go(1, 6), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
+    m.go(1, 7), press(OK), run(0.3f), in.pad = 0x100, run(0.1f), in.pad = 0, run(0.1f);
     CHECK(m.binding() && c.padMenu == usual.padMenu, "one alone isn't taken");
     in.pad = 0x100, run(0.05f), in.pad = 0x102, run(0.05f), in.pad = 2, run(0.02f), in.pad = 0, run(0.1f);
     CHECK(!m.binding() && c.padMenu == 0x102 && settings::padText(c.padMenu) == "L1 + Down", "L1 and down");
@@ -501,7 +501,7 @@ static void menuTest() {
     CHECK(settings::padFrom("l1 + down", mask) && mask == 0x102 && settings::padFrom("none", mask) && !mask && !settings::padFrom("R1", mask) &&
           !settings::padFrom("R1 + Banana", mask) && !settings::padFrom("", mask), "read back");
     // keys: the two swap rather than share one
-    m.go(1, 9), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
+    m.go(1, 10), press(OK), run(0.3f), in.key = 0x78, m.frame(in, c), in.key = 0;
     CHECK(c.key == 0x78 && c.menuKey == 0x76, "F9 for the radio: the menu gets F7");
     press(BACK), press(BACK);
     CHECK(!m.isOpen(), "Circle twice: back, and closed");
@@ -517,6 +517,10 @@ static void menuTest() {
     CHECK(c.square.at == 9 && c.circle.at == 5 && c.circle.low, "the two swap rather than share one");
     CHECK(c.circle.on(in.channels) && !c.square.on(in.channels), "on and off");
     press(RESET), CHECK(c.square.at == -1 && !c.square.on(in.channels), "Square: none");
+    in.channels[7] = -1, m.go(1, 6), press(OK), run(0.3f), in.channels[7] = 1, run(0.05f);
+    CHECK(settings::switchText(c.suicideOn) == "CH8" && c.suicideOn.on(in.channels) && !c.suicide, "a switch for the suicide drone");
+    in.channels[7] = -1, m.go(1, 5), press(OK), run(0.3f), in.channels[7] = 1, run(0.05f), in.channels[7] = -1;
+    CHECK(c.square.at == 7 && c.suicideOn.at == -1 && c.circle.at == 5, "which no other button shares");
     settings::Switch s;
     CHECK(settings::switchFrom("ch12", s) && s.at == 11 && !s.low && settings::switchFrom("CH6 low", s) && s.at == 5 && s.low &&
           settings::switchFrom("none", s) && s.at == -1 && !settings::switchFrom("CH33", s) && !settings::switchFrom("CH0", s) &&
@@ -524,10 +528,12 @@ static void menuTest() {
     // the first page's Launch row, out of a race only
     in.launch = 1, m.open(), press(RIGHT);
     CHECK(m.isOpen() && m.row() == 0 && !m.launched(), "right doesn't launch");
+    press(DOWN), press(OK), CHECK(c.suicide && m.isOpen() && m.row() == 1, "Suicide drone: on");
+    press(RIGHT), CHECK(!c.suicide, "and off"), press(OK), press(RESET), CHECK(!c.suicide, "Square: off, the default");
     press(DOWN), press(OK);
     CHECK(m.page() == 0, "Camera is below it");
-    press(BACK), CHECK(m.row() == 1, "and Circle leads back there");
-    press(UP), press(OK);
+    press(BACK), CHECK(m.row() == 2, "and Circle leads back there");
+    press(UP), press(UP), press(OK);
     CHECK(!m.isOpen() && m.launched() && !m.launched(), "Cross launches, once");
     for (int i : {1, 2}) in.launch = i, m.open(), m.frame(in, c), m.draw(none, c, in);
     CHECK(!none.empty && !none.outside && !none.small, "it fits");

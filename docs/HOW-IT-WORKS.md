@@ -15,6 +15,10 @@ One native ViceHook plugin, `ViceFPV.asi`, with its pictures and fonts inside.
 drone that speed and rotation. The game still moves it and lets it hit things. When what the game made of a frame is clearly different from what
 it was told, that is taken for a collision and the flight goes on from there.
 
+**Suicide drone.** While it's on, the game is asked each frame whether the drone touches anything. At more than 4 m/s that sets off one of the
+game's own explosions (type 43) where the drone is. Off, it costs nothing. The player can't be hurt in the drone, and is put back as by Stop
+drone, 1.5 seconds later.
+
 **Upside down.** The game turns a drone that leans past some 60 degrees back by 24 degrees every frame, which also pushes it along. ViceFPV takes
 that push off, and doesn't take it for a collision.
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.15.0
+
+- **Suicide drone:** a switch on the menu's first page, off by default. A drone you launched in free roam then blows up on whatever it hits,
+  and a moment later you are back where you launched it. The center cross is red while it's on. Never in a race.
+- **Suicide, radio** on the Controls page puts it on a switch of the radio: it's on for as long as that switch is.
+
 ## 0.14.1
 
 - The name is written ViceFPV everywhere now, in the menu too. Nothing else has changed.

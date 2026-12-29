@@ -26,6 +26,8 @@ struct Config {
     int at[4] = {0, 1, 2, 3};  // the channels of roll, pitch, throttle and yaw, from 0
     bool back[4] = {};         // those that go the wrong way
     Switch circle, square;     // the radio's own Circle and Square
+    bool suicide = false;      // a drone of the player's own blows up on what it hits
+    Switch suicideOn;          // the same, for as long as this switch of the radio's is on
     int key = 0x76, menuKey = 0x78;             // F7: the radio or the game's own controls; F9: the menu
     uint32_t padMenu = 0x0200 | 0x0002;         // R1 and D-pad down (XINPUT_GAMEPAD_*)
     uint32_t padToggle = 0;
@@ -134,6 +136,7 @@ void lines(const Config& c, F each) {
     for (int i = 0; i < 4; i++) if (c.back[i]) back += letters()[i];
     each("radio", "channels", channelsText(c.at)), each("radio", "reverse", back);
     each("radio", "circle", switchText(c.circle)), each("radio", "square", switchText(c.square));
+    each("radio", "suicide", switchText(c.suicideOn)), each("suicide", "on", std::string(c.suicide ? "1" : "0"));
     each("camera", "fpv", std::string(c.fly.camera ? "1" : "0")), each("camera", "tilt", number(c.fly.tilt));
     each("camera", "fov", number(c.fly.lens)), each("camera", "hide_drone", std::string(c.fly.hide ? "1" : "0"));
     each("camera", "cross", std::string(c.fly.cross ? "1" : "0"));
