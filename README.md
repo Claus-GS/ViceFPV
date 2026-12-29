@@ -1,6 +1,6 @@
 # ViceFPV
 
-<p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
+<p align="center"><img src="docs/media/suicide-drone.webp" width="800" alt="Gameplay: the FPV view takes off, flies down a road at sunset and hits a parked fire truck, which goes up in flames"></p>
 
 Fly an FPV drone in GTA VI with your own radio. ViceFPV gives the drone from the game's **drone races** real acro controls and a
 tilted FPV camera, and lets you **launch it anywhere** in free roam. It's for story mode on PC and runs on
@@ -9,6 +9,8 @@ tilted FPV camera, and lets you **launch it anywhere** in free roam. It's for st
 I fly with a RadioMaster Pocket, and the game's drone races didn't feel like a drone at all. So I made this. **It's not perfect,
 and it's still GTA physics**: the drone, the collisions and the world are the game's, so don't expect a simulator like Liftoff or
 Velocidrone. What I went for is the smoothest flight with the least impact on performance, and for me that's what this is.
+
+<p align="center"><img src="docs/media/water.webp" width="800" alt="Gameplay: the FPV view low over green harbour water, past a moored barge and up over the quay"></p>
 
 - **Smooth:** the view turns on every single frame the game draws, also on the ones the game doesn't let mods into.
 - **Light:** about 0.1 to 0.2 ms a frame in my test flights, and next to nothing while you aren't flying.
@@ -79,8 +81,6 @@ flip it):
 keys F13 and F14, which ViceFPV presses for you. This is optional, and your pad always works there.
 
 ## Suicide drone
-
-<p align="center"><img src="docs/media/suicide-drone.webp" width="800" alt="Gameplay: the FPV view flies down a road at sunset into a parked fire truck, which goes up in flames"></p>
 
 Out of a race, the menu's first page has the switch **Suicide drone**. While it's on, the center cross is red, and the drone blows up on
 whatever it hits at more than about 15 km/h. A moment later you stand where you launched it, unhurt, and can launch the next one.
