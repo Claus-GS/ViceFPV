@@ -122,6 +122,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
         case 0x91D0AAF83DCF226A: g_ret[0] = cell(S.heading); break;
         case 0x18AFB44582A4E077: g_ret[0] = S.dead; break;
         case 0x6A8DA5B50C5DE432: g_ret[0] = 0; break;
+        case 0x38B06F0020E78AE1: g_ret[0] = S.at[2] >= S.wall; break;
         case 0x6256DACF8290A709: read(0, S.blastAt), S.blasts++, S.bad += g_args[2] != 43 || num(g_args[3]) != 1 || !S.safe; break;
         case 0x045C4FA1175DA798: S.controls++; break;
     }

@@ -304,10 +304,15 @@ int main(int argc, char** argv) {
     const auto dive = [&] {
         S->wall = 1e9f, g_ch[0] = 0, press(1), settle(5), g_ch[0] = 1500;
         const bool flew = S->seat == 201;
-        settle(10), CHECK(!S->blasts, "in the air it stays whole");
+        settle(25);
+        for (int i = 0; i < 5; i++) S->v[2] *= 0.5f, frames(3);
+        CHECK(!S->blasts, "in the air it stays whole, braked by the game or not");
         S->wall = S->at[2] + 6, settle(80);
         return flew;
     };
+    S->wall = S->at[2], press(1), settle(5), g_ch[0] = 1100, settle(3), S->wall = 1e9f, settle(3), S->wall = 30;
+    CHECK(S->seat == 201 && !S->blasts, "taking off from the ground: whole");
+    press(1), Sleep(600), settle(5), S->deletes = 0;
     CHECK(dive() && S->blasts == 1 && std::fabs(S->blastAt[2] - S->wall) < 0.5f, "one blast, where it hit");
     Sleep(600), settle(5);
     CHECK(!S->seat && S->deletes == 1 && !S->drone && !S->cam && !S->unseen && !S->safe && !S->frozen && std::fabs(S->me[2] - 30) < 0.01f,

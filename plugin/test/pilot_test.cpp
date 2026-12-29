@@ -231,7 +231,6 @@ static void missing() {
     t.w.rot.z = 0, t.w.wallY = 215;
     t.takeOff(0.5f), t.r.sticks.pitch = 0.6f, t.go(0.25f), t.r.sticks.pitch = 0, t.goMissing(3, 5);
     CHECK(near(t.w.at.y, 215, 0.01f) && t.p.hits() > 0 && std::fabs(t.p.drone().speed.y) < 4, "a wall is still a wall");
-    CHECK(t.p.blow() > 0, "and it's known how fast it was hit");
     Run u;  // half the frame rate from here on: every frame counts again soon
     u.w.rot.z = 0, u.w.wallY = 215;
     u.takeOff(0.5f), u.r.sticks.pitch = 0.6f, u.go(0.25f), u.r.sticks.pitch = 0, u.go(3, 1 / 30.f);

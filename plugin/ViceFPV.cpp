@@ -734,7 +734,7 @@ struct Own {
     bool on = false, blown = false;
     Ent drone, me;
     Vec home;
-    float heading = 0;
+    float heading = 0, clear = 0;  // CLEAR: seconds in the air since it last stood
 
     static constexpr int kBlast = 43;     // the game's explosion with the widest reach of its strong ones: 10 m
     static constexpr float kFuse = 4;     // m/s: slower than this it only touches down
@@ -756,7 +756,7 @@ struct Own {
         home = vec(call(0x6C660BB25792A0F9ull, me, true));                                         // GET_ENTITY_COORDS
         heading = number(call(0x91D0AAF83DCF226Aull, me)[0]);                                      // GET_ENTITY_HEADING
         const float z = vec(call(0x3CD34B701F635079ull, me, 2)).z;                                 // GET_ENTITY_ROTATION
-        drone = {}, blown = false;
+        drone = {}, blown = false, clear = 0;
         if (!pSpawnVehicle(kRaceDrone, {home.x - std::sin(z), home.y + std::cos(z), home.z + 0.4f, 0}, heading, &drone) || !drone.valid())
             return note("the game gave no drone here"), log("the game gave no drone: ViceHook's lines above say why"), false;
         if (!(player() == me) || dead(me) || seat().valid()) return remove(drone), note("not now"), false;
@@ -768,6 +768,16 @@ struct Own {
         call(0x3465D18749B305EBull, drone, true, true, false);                                     // SET_VEHICLE_ENGINE_ON
         log("a drone of our own at %.0f %.0f %.0f", home.x, home.y, home.z);
         return true;
+    }
+
+    // Has it hit something, going at SPEED? The game's own word for a touch, not the pilot's hits: low over the ground the
+    // game brakes the drone to half its speed with nothing touched (recorded on 2026-12-28). One that stands or lands
+    // touches the ground too: only after a moment clear of it does it count again, so that a take-off is none.
+    bool struck(float speed, float time) {
+        if (!yes(call(0x38B06F0020E78AE1ull, drone))) return clear += time, false;                 // HAS_ENTITY_COLLIDED_WITH_ANYTHING
+        if (speed > kFuse && clear > 0.3f) return true;
+        if (speed <= kFuse) clear = 0;
+        return false;
     }
 
     // The suicide drone's end, where it is now. The player is unhurt, as all the flight long.
@@ -988,11 +998,13 @@ DWORD tick() {
     }
     const pilot::Radio radio = readRadio();
     g_recorder.before(time, passed, radio.sticks.throttle);
-    const int hits = g_pilot.hits();
+    const bool armed = g_own.on && Own::armed();
+    if (armed && g_pilot.moving()) {
+        const float told = quad::length(g_pilot.drone().speed + g_pilot.extra());
+        if (g_own.struck(told, time)) return g_own.blow(told), leave(true), 0;
+    }
     g_pilot.frame(radio, g_config.fly, g_wanted, time);
     g_recorder.after();
-    const bool armed = g_own.on && Own::armed();
-    if (armed && g_pilot.hits() != hits && g_pilot.blow() > Own::kFuse) return g_own.blow(g_pilot.blow()), leave(true), 0;
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
