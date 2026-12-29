@@ -24,6 +24,7 @@ Velocidrone. What I went for is the smoothest flight with the least impact on pe
 - **One flight that feels right:** 7 to 1 thrust to weight, up to 140 km/h, with gravity, momentum and drag. No tuning needed
 - **A menu in the game** for the camera and the controls, with your sticks and channels moving live
 - **Bind the radio's buttons** to launch the drone and to switch the view
+- **Suicide drone:** switch it on, and a drone you launched blows up on whatever it hits
 
 ## Requirements
 
@@ -39,7 +40,7 @@ Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases) or f
 [LibertyCity](https://libertycity.net/files/file251761.html), then in ViceHook's folder:
 
 ```
-install.bat -Mod path\to\ViceFPV-0.14.1.zip
+install.bat -Mod path\to\ViceFPV-0.15.0.zip
 ```
 
 Or by hand: copy `asi\ViceFPV.asi` from the zip into the mods folder, the one with `ViceHook.dll` in it.
@@ -77,10 +78,19 @@ flip it):
 **On Tequila, if the race's own screens don't take them:** put `B = 0x7C` and `X = 0x7D` into Tequila's `bindings.ini`. Those are the
 keys F13 and F14, which ViceFPV presses for you. This is optional, and your pad always works there.
 
+## Suicide drone
+
+Out of a race, the menu's first page has the switch **Suicide drone**. While it's on, the center cross is red, and the drone blows up on
+whatever it hits at more than about 15 km/h. A moment later you stand where you launched it, unhurt, and can launch the next one.
+
+To have it on the radio, set **Suicide, radio** on the Controls page to one of its switches. The drone is then armed for as long as the
+switch is on, also with the menu's off. Races are left alone.
+
 ## Settings
 
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
 - **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle and Square, and the
+  switch for the suicide drone, and the
   buttons and keys for the menu and for switching the radio off and on.
 
 What you change counts at once. After closing the menu, the throttle has to come down once before you fly on. It's all kept in

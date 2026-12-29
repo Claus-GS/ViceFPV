@@ -38,7 +38,7 @@ public:
 
     void frame(const Input& in, Config& c) {
         if (!open_) return;
-        extra_ = in.launch != 0;
+        extra_ = in.launch ? 2 : 0;
         row_[kHome] = std::min(row_[kHome], kPages + extra_ - 1);
         if (binding()) return bindFrom(in, c);
         Move m = in.press;
@@ -49,7 +49,7 @@ public:
             if (m == NOTHING) m = in.held;
         }
         if (m == NOTHING) return;
-        if (page_ == kHome) return home(m);
+        if (page_ == kHome) return home(m, c);
         const std::vector<Row> rows = list(c);
         const int n = int(rows.size());
         int& row = row_[page_];
@@ -76,8 +76,12 @@ public:
             const std::string values[kPages] = {c.fly.camera ? "FPV" : "Game's own", settings::channelsText(c.at)};
             if (in.launch) shown.push_back({Kind::ACTION, in.launch == 1 ? "Launch drone" : "Stop drone", "",
                                             in.launch == 1 ? "From where you stand. On foot only" : "Back to where you launched it", "drone"});
+            if (in.launch) {
+                shown.push_back({Kind::SWITCH, "Suicide drone", "", "It blows up on whatever it hits", "drone"});
+                shown.back().on = c.suicide;
+            }
             for (int i = 0; i < kPages; i++) shown.push_back({Kind::PAGE, kPageNames[i], values[i], kPageTips[i], kPageIcons[i]});
-            look.hints = {{'a', in.launch && !row_[kHome] ? "Go" : "Open"}, {'b', "Close"}};
+            look.hints = {{'a', in.launch && !row_[kHome] ? "Go" : in.launch && row_[kHome] == 1 ? "Change" : "Open"}, {'b', "Close"}};
         } else {
             look.title = kPageNames[page_];
             for (const Row& r : list(c)) shown.push_back(shownAs(r, c, in));
@@ -135,12 +139,13 @@ private:
                                                       "Sticks, buttons and keys"};
 
     void turnTo(int page) { page_ = page, row_[page] = first_ = 0; }
-    void home(Move m) {
+    void home(Move m, Config& c) {
         int& row = row_[kHome];
         const int n = kPages + extra_;
         if (m == UP) row = (row + n - 1) % n;
         else if (m == DOWN) row = (row + 1) % n;
         else if (extra_ && row == 0) { if (m == OK) launched_ = true, close(); else if (m == BACK) close(); }
+        else if (extra_ && row == 1) { if (m == BACK) close(); else if (m == OK || m == LEFT || m == RIGHT) c.suicide = !c.suicide; else if (m == RESET) c.suicide = false; }
         else if (m == OK || m == RIGHT) turnTo(row - extra_);
         else if (m == BACK) close();
     }
@@ -203,6 +208,7 @@ private:
             };
             button("Circle, radio", "In a race: Circle. Else: launch or stop", c.circle);
             button("Square, radio", "In a race: Square. Own flight: the view", c.square);
+            button("Suicide, radio", "Own drone: blows up while the switch is on", c.suicideOn);
             pad("Menu, pad", "Two buttons or more, held for half a second", c.padMenu, usual.padMenu);
             pad("Radio on/off, pad", "Switches between the radio and the game's own", c.padToggle, usual.padToggle);
             key("Menu, keyboard", "Opens and closes this menu", c.menuKey, usual.menuKey);
@@ -273,8 +279,7 @@ private:
                 const float now = in.channels[i];
                 if (i == c.at[0] || i == c.at[1] || i == c.at[2] || i == c.at[3] || std::fabs(now) < 0.6f || std::fabs(now - rest_[i]) < 0.6f) continue;
                 const settings::Switch to{i, now < 0};
-                settings::Switch& other = r.button == &c.circle ? c.square : c.circle;
-                if (other == to) other = *r.button;
+                for (settings::Switch* other : {&c.circle, &c.square, &c.suicideOn}) if (other != r.button && *other == to) *other = *r.button;
                 *r.button = to;
                 return void(wait_ = Wait::NONE);
             }
@@ -332,7 +337,7 @@ private:
     Wait wait_ = Wait::NONE;
     uint32_t buttons_ = 0;
     float rest_[settings::kInputs] = {};
-    int extra_ = 0;  // the first page has the Launch row
+    int extra_ = 0;  // the first page's rows above its pages: Launch and Suicide drone, or none (in a race)
     bool launched_ = false;
 };
 

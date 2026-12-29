@@ -87,6 +87,7 @@ static void frames(int n) {
         g_tick();
         for (int k = 0; k <= S->skip; k++) draw();
         for (int k = 0; k < 3; k++) S->at[k] += S->v[k] * S->dt * float(1 + S->skip);
+        if (S->at[2] > S->wall) S->at[2] = S->wall, S->v[2] = 0;
     }
 }
 
@@ -288,11 +289,34 @@ int main(int argc, char** argv) {
     CHECK(std::fabs(S->me[2] - 30) < 0.01f && std::fabs(S->me[0] - 10) < 0.01f && !S->unseen && !S->safe && !S->frozen, "the player where they stood, as they were");
     g_ch[0] = 0, menuHeld(), hold(0x1000, 2), settle(10);
     CHECK(S->spawns == 2 && S->seat == 201, "Launch drone in the menu");
+    S->wall = S->at[2] + 5, g_ch[0] = 1500, settle(60);
+    CHECK(!S->blasts && S->seat == 201, "hitting something: nothing blows up unasked");
+    S->wall = 1e9f, g_ch[0] = 0, settle(3);
     menuHeld(), hold(0x1000, 2), Sleep(600), settle(5);
     CHECK(!S->seat && S->deletes == 2 && !S->unseen && !S->safe, "and Stop drone");
     S->takes = false, press(1), Sleep(600), settle(80), S->takes = true;
     CHECK(S->spawns == 3 && S->deletes == 3 && !S->seat && !S->unseen && !S->frozen, "a drone nobody gets into is taken away again");
     S->dead = true, press(1), CHECK(S->spawns == 3, "none for the dead"), S->dead = false;
+    // the suicide drone, from the menu and from a switch
+    S->spawns = S->deletes = 0;
+    menuHeld(), hold(0x0002, 2), hold(0x1000, 2), hold(0x2000, 2), settle(3);
+    CHECK(ini(L"suicide", L"on") == "1" && !S->spawns, "Suicide drone on, in the menu");
+    const auto dive = [&] {
+        S->wall = 1e9f, g_ch[0] = 0, press(1), settle(5), g_ch[0] = 1500;
+        const bool flew = S->seat == 201;
+        settle(10), CHECK(!S->blasts, "in the air it stays whole");
+        S->wall = S->at[2] + 6, settle(80);
+        return flew;
+    };
+    CHECK(dive() && S->blasts == 1 && std::fabs(S->blastAt[2] - S->wall) < 0.5f, "one blast, where it hit");
+    Sleep(600), settle(5);
+    CHECK(!S->seat && S->deletes == 1 && !S->drone && !S->cam && !S->unseen && !S->safe && !S->frozen && std::fabs(S->me[2] - 30) < 0.01f,
+          "and the player where they stood, as they were");
+    S->blasts = 0, WritePrivateProfileStringW(L"suicide", L"on", L"0", L".\\ViceFPV.ini"), WritePrivateProfileStringW(L"radio", L"suicide", L"CH8", L".\\ViceFPV.ini");
+    CHECK(dive() && !S->blasts && S->seat == 201, "off, and the switch off: none");
+    S->wall = 1e9f, g_ch[7] = 2047, settle(30), S->wall = S->at[2] + 6, settle(80);
+    CHECK(S->blasts == 1 && !S->drone, "the radio's switch on: it blows up");
+    S->wall = 1e9f, Sleep(600), settle(5);
     // in a race: the game's own two
     const HWND window = CreateWindowW(L"STATIC", L"game", WS_POPUP | WS_VISIBLE, 0, 0, 640, 360, nullptr, nullptr, nullptr, nullptr);
     SetForegroundWindow(window);
@@ -312,7 +336,9 @@ int main(int argc, char** argv) {
     }
     WritePrivateProfileStringW(L"debug", L"record", nullptr, L".\\ViceFPV.ini");
     S->spawns = 3;
-    S->seat = 200, S->at[2] = 30, Sleep(510), settle(5);
+    S->blasts = 0, S->seat = 200, S->at[2] = 30, Sleep(510), settle(5), g_ch[0] = 1500, settle(20), S->wall = S->at[2] + 5, settle(60);
+    CHECK(!S->blasts && S->seat == 200, "in a race nothing blows up, with the switch on too");
+    S->wall = 1e9f, g_ch[0] = 0, settle(5);
     g_buttons = 1, frames(8);
     CHECK(!front || (isDown(VK_F13) && !isDown(VK_F14) && S->controls > 0), "Circle in a race: the game's, held while it is");
     g_buttons = 2, frames(8);

@@ -83,7 +83,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
         {0x61E3F9C208A4F29D, 5}, {0x3BD903475A3C78C9, 3}, {0x3465D18749B305EB, 5}, {0x294E68AB82610485, 3}, {0xF9F5FD94F97BC258, 9},
         {0xAD4630A3414E9FF6, 2}, {0x834CDF67555CB075, 4}, {0x42E65B68B32C7387, 1}, {0x91D0AAF83DCF226A, 2}, {0xBA3B9AE430D463F9, 3},
         {0x18AFB44582A4E077, 2}, {0x6A8DA5B50C5DE432, 2}, {0x045C4FA1175DA798, 3},
-        {0x5F709C16F2C4A451, 3}, {0x38B06F0020E78AE1, 2}};
+        {0x5F709C16F2C4A451, 3}, {0x38B06F0020E78AE1, 2}, {0x6256DACF8290A709, 7}};
     S.natives++;
     const auto known = cells.find(g_id);
     if (known == cells.end() || known->second != g_args.size()) {
@@ -122,6 +122,7 @@ __declspec(dllexport) uint64_t* nativeCall() {
         case 0x91D0AAF83DCF226A: g_ret[0] = cell(S.heading); break;
         case 0x18AFB44582A4E077: g_ret[0] = S.dead; break;
         case 0x6A8DA5B50C5DE432: g_ret[0] = 0; break;
+        case 0x6256DACF8290A709: read(0, S.blastAt), S.blasts++, S.bad += g_args[2] != 43 || num(g_args[3]) != 1 || !S.safe; break;
         case 0x045C4FA1175DA798: S.controls++; break;
     }
     return g_ret;

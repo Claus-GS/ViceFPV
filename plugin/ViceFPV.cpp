@@ -184,6 +184,8 @@ const char kDefaults[] =
     "; In a race they are the game's. Else Circle launches and stops a drone, and Square changes the view in it.\r\n"
     "circle=none\r\n"
     "square=none\r\n"
+    "; A switch that makes a drone of your own a suicide drone for as long as it is on, whatever [suicide] says.\r\n"
+    "suicide=none\r\n"
     "; The radio's USB id. This one is every EdgeTX and OpenTX radio in USB joystick mode.\r\n"
     "usb=1209:4F54\r\n"
     "\r\n"
@@ -196,6 +198,10 @@ const char kDefaults[] =
     "hide_drone=1\r\n"
     "; 1: a small cross in the middle of the FPV picture.\r\n"
     "cross=1\r\n"
+    "\r\n"
+    "[suicide]\r\n"
+    "; 1: a drone you launched blows up on what it hits. Never in a race.\r\n"
+    "on=0\r\n"
     "\r\n"
     "[keys]\r\n"
     "; toggle switches between the radio and the game's own controls. Both only do something in the drone.\r\n"
@@ -255,6 +261,9 @@ Config readIni() {
     if (!settings::switchFrom(t, c.circle)) log("circle: \"%s\" should be a channel, like CH6 or CH6 low, or none", t);
     text(L"radio", L"square", L"none", t, sizeof(t));
     if (!settings::switchFrom(t, c.square)) log("square: \"%s\" should be a channel, like CH6 or CH6 low, or none", t);
+    text(L"radio", L"suicide", L"none", t, sizeof(t));
+    if (!settings::switchFrom(t, c.suicideOn)) log("[radio] suicide: \"%s\" should be a channel, like CH6 or CH6 low, or none", t);
+    c.suicide = value(L"suicide", L"on", 0, 0, 1) > 0.5f;
     text(L"radio", L"usb", L"1209:4F54", t, sizeof(t));
     if (sscanf(t, "%x:%x", &c.vendor, &c.product) != 2) c.vendor = 0x1209, c.product = 0x4F54;
     c.fly.camera = value(L"camera", L"fpv", 1, 0, 1) > 0.5f;
@@ -554,14 +563,15 @@ void lookAtWindow() {
         g_shape = float(r.right) / float(r.bottom);
 }
 
-// White over a dark edge, so it shows against the sky and the ground.
-void cross() {
+// White over a dark edge, so it shows against the sky and the ground. ARMED: red.
+void cross(bool armed) {
+    const uint32_t color = armed ? 0xFF3020FFu : 0xFFFFFFE6u;
     constexpr float arm = 0.011f, half = 0.0011f, edge = 0.0011f;  // parts of the window's height
     const auto bar = [](float across, float down, uint32_t rgba) {
         pDrawRect(0.5f - across / g_shape, 0.5f - down, 2 * across / g_shape, 2 * down, rgba);
     };
     bar(arm + edge, half + edge, 0x00000080), bar(half + edge, arm + edge, 0x00000080);
-    bar(arm, half, 0xFFFFFFE6), bar(half, arm, 0xFFFFFFE6);
+    bar(arm, half, color), bar(half, arm, color);
 }
 
 void hint(pilot::Hint h) {
@@ -721,10 +731,14 @@ void note(const char* t) { snprintf(g_note, sizeof(g_note), "FPV: %s", t), g_not
 // The race's drone, made where the player stands, with the player in it as in a race: so the world loads along with it.
 // Nobody is seen on it, and nothing hurts either. Afterwards the player is put back where they stood.
 struct Own {
-    bool on = false;
+    bool on = false, blown = false;
     Ent drone, me;
     Vec home;
     float heading = 0;
+
+    static constexpr int kBlast = 43;     // the game's explosion with the widest reach of its strong ones: 10 m
+    static constexpr float kFuse = 4;     // m/s: slower than this it only touches down
+    static bool armed() { return g_config.suicide || (radioThere() && g_config.suicideOn.on(g_radio.inputs())); }
 
     static Ent player() { const uint64_t* r = call(0x6471F11FF69D8A77ull); return {r[0], r[1]}; }
     static bool dead(Ent e) { return yes(call(0x18AFB44582A4E077ull, e)); }                       // IS_ENTITY_DEAD
@@ -742,7 +756,7 @@ struct Own {
         home = vec(call(0x6C660BB25792A0F9ull, me, true));                                         // GET_ENTITY_COORDS
         heading = number(call(0x91D0AAF83DCF226Aull, me)[0]);                                      // GET_ENTITY_HEADING
         const float z = vec(call(0x3CD34B701F635079ull, me, 2)).z;                                 // GET_ENTITY_ROTATION
-        drone = {};
+        drone = {}, blown = false;
         if (!pSpawnVehicle(kRaceDrone, {home.x - std::sin(z), home.y + std::cos(z), home.z + 0.4f, 0}, heading, &drone) || !drone.valid())
             return note("the game gave no drone here"), log("the game gave no drone: ViceHook's lines above say why"), false;
         if (!(player() == me) || dead(me) || seat().valid()) return remove(drone), note("not now"), false;
@@ -756,11 +770,25 @@ struct Own {
         return true;
     }
 
+    // The suicide drone's end, where it is now. The player is unhurt, as all the flight long.
+    void blow(float speed) {
+        const Vec at = vec(call(0x6C660BB25792A0F9ull, drone, true));                              // GET_ENTITY_COORDS
+        call(0x6256DACF8290A709ull, at, kBlast, 1.f, true, false, 1.f);                            // ADD_EXPLOSION: size, heard, unseen, shake
+        blown = true;
+        log("the suicide drone blew up at %.0f %.0f %.0f, hit at %.0f m/s", at.x, at.y, at.z, speed);
+    }
+
     // The player back to where they stood, and the drone gone. HURRY: the plugin goes, so nothing can be waited for.
     void land(bool hurry) {
         if (!on) return;
-        on = false;
         const auto wait = [&](DWORD ms) { if (!hurry) pWait(ms); };
+        bool fire = false;
+        if (std::exchange(blown, false) && exists(drone)) {  // the blast is looked at for a moment, from where the drone was
+            fire = quad::length(vec(call(0x6C660BB25792A0F9ull, drone, true)) - home) < 20;
+            hold(drone, true), show(drone, false), wait(1500);
+        }
+        if (!on) return;  // (the plugin went meanwhile)
+        on = false;
         const Ent now = player();
         if (!(now == me) || dead(me)) {  // (the game has its own way with those)
             if (exists(me)) show(me, true), safe(me, false);
@@ -783,10 +811,10 @@ struct Own {
         show(me, true);
         if (exists(drone)) {
             hold(drone, false);
-            if (seat() == drone) safe(drone, false), log("the player couldn't be taken out of the drone: it stays");
+            if (seat() == drone) show(drone, true), safe(drone, false), log("the player couldn't be taken out of the drone: it stays");
             else remove(drone);
         }
-        wait(500), safe(me, false);
+        wait(fire ? 4000 : 500), safe(me, false);  // (next to it, it still burns)
         const Vec at = vec(call(0x6C660BB25792A0F9ull, me, true));
         log("back where it was launched, %.1f m off, after %u ms", quad::length(at - home), unsigned(GetTickCount64() - began));
     }
@@ -960,13 +988,16 @@ DWORD tick() {
     }
     const pilot::Radio radio = readRadio();
     g_recorder.before(time, passed, radio.sticks.throttle);
+    const int hits = g_pilot.hits();
     g_pilot.frame(radio, g_config.fly, g_wanted, time);
     g_recorder.after();
+    const bool armed = g_own.on && Own::armed();
+    if (armed && g_pilot.hits() != hits && g_pilot.blow() > Own::kFuse) return g_own.blow(g_pilot.blow()), leave(true), 0;
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
     // Should the game take the radio for a pad: its sticks don't also steer the drone. (For this frame, by ViceHook.)
     if (g_pilot.flying() && pHoldPad) pHoldPad(g_module, "ViceFPV", 0xF0000);  // both triggers, both sticks
-    if (g_config.fly.cross && g_pilot.showing()) cross();
+    if (g_config.fly.cross && g_pilot.showing()) cross(armed);
     if (!g_menu.isOpen()) hint(g_pilot.hint());
     g_cost.frame(from, g_pilot.moving());
     return 0;

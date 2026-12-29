@@ -12,7 +12,8 @@ struct State {
     // the player on foot, and a drone the plugin made (seat 201)
     float me[3] = {10, 20, 30}, heading = 0;
     bool drone = false, dead = false, safe = false, unseen = false, frozen = false, plain = true, takes = true;
-    int spawns = 0, deletes = 0, controls = 0;
+    float blastAt[3] = {}, wall = 1e9f;  // WALL: what is in the way, so high up
+    int blasts = 0, spawns = 0, deletes = 0, controls = 0;
     uint32_t waited = 0, held = 0;
     char text[100] = {}, menu[100] = {};
 };
