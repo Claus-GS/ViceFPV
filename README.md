@@ -80,6 +80,8 @@ keys F13 and F14, which ViceFPV presses for you. This is optional, and your pad 
 
 ## Suicide drone
 
+<p align="center"><img src="docs/media/suicide-drone.webp" width="800" alt="Gameplay: the FPV view flies down a road at sunset into a parked fire truck, which goes up in flames"></p>
+
 Out of a race, the menu's first page has the switch **Suicide drone**. While it's on, the center cross is red, and the drone blows up on
 whatever it hits at more than about 15 km/h. A moment later you stand where you launched it, unhurt, and can launch the next one.
 
@@ -89,9 +91,8 @@ switch is on, also with the menu's off. Races are left alone.
 ## Settings
 
 - **Camera:** FPV or the game's view, tilt, field of view, the center cross, whether the drone's body is drawn.
-- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle and Square, and the
-  switch for the suicide drone, and the
-  buttons and keys for the menu and for switching the radio off and on.
+- **Controls:** each stick's channel (Cross, then move the stick: that sets its direction too), the radio's Circle, Square and
+  suicide drone switch, and the buttons and keys for the menu and for switching the radio off and on.
 
 What you change counts at once. After closing the menu, the throttle has to come down once before you fly on. It's all kept in
 `ViceFPV.ini` beside the `.asi`, which is read again at the next flight when it has changed, without a restart.
