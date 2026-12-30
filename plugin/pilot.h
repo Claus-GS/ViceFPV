@@ -45,8 +45,9 @@ public:
         on_ = yielded_ = false, placedFor_ = 0, hint_ = Hint::NONE;
     }
 
-    // One frame with the player in the drone. TIME: seconds since the last one.
-    void frame(const Radio& r, const Settings& c, bool wanted, float time) {
+    // One frame with the player in the drone. TIME: seconds since the last one. SPREAD: the game went on for frames without
+    // this just now, and TIME doesn't show it, as their time is spread over all frames.
+    void frame(const Radio& r, const Settings& c, bool wanted, float time, bool spread = false) {
         hint_ = Hint::NONE;
         const Vec at = g.position();
         if (!quad::finite(at) || at.z < kHidden) {  // the game keeps it far under the map until a race is set up
@@ -66,7 +67,7 @@ public:
             if (!plain && (yielded_ || placedFor_ < kIntro)) return;
             start(at, plain, c);
         }
-        fly(at, r, c, time);
+        fly(at, r, c, time, spread);
     }
 
     // Lets go of everything. THERE: the drone still exists.
@@ -101,7 +102,7 @@ private:
         last_ = from_ = at;
     }
 
-    void fly(Vec at, const Radio& r, const Settings& c, float time) {
+    void fly(Vec at, const Radio& r, const Settings& c, float time, bool spread) {
         const float step = quad::length(at - last_), longest = std::max(time, before_);
         const bool missed = usual_ > 0 && time > 1.5f * usual_;  // the game went on for a frame or more without this
         usual_ = usual_ > 0 ? usual_ + (std::min(time, 0.1f) - usual_) * (missed ? 0.1f : 0.3f) : time;
@@ -120,8 +121,8 @@ private:
             if (low_ && throttle > 0.08f) wait(at), up_ = true, hint_ = Hint::NONE;
         }
         if (up_) {
-            if (over_) agreeOver(at, time, missed);
-            else agree(at, step, missed);
+            if (!over_) agree(at, step, missed || spread);
+            else if (missed || !spread) agreeOver(at, time, missed);  // (over the wrong time, the way it went tells nothing)
             drone_.at = at;
             drone_.step(r.sticks, c.quad, std::min(time, 0.1f));
             const float upright = quad::up(drone_.q).z;
@@ -182,7 +183,7 @@ private:
         const Vec went = (at - last_) * (1 / time);
         const bool stopped = was > 1.5f && speed < 0.1f, slower = speed < 0.6f * was - 1;
         // Only a drone that has lost its speed and hasn't come along either has hit something.
-        if (stopped || (slower && quad::dot(went, drone_.speed) < (0.6f * own - 1) * own)) {
+        if (stopped || (slower && !missed && quad::dot(went, drone_.speed) < (0.6f * own - 1) * own)) {
             const float much = quad::length(went);
             drone_.speed = stopped || much < 1e-3f ? Vec{} : went * (std::min(much, own) / much);
             bias_ = carry_ = owed_ = {}, hits_++;

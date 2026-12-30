@@ -42,7 +42,7 @@ Close the game, get `ViceFPV-<version>.zip` from [Releases](../../releases) or f
 [LibertyCity](https://libertycity.net/files/file251761.html), then in ViceHook's folder:
 
 ```
-install.bat -Mod path\to\ViceFPV-0.15.0.zip
+install.bat -Mod path\to\ViceFPV-0.15.1.zip
 ```
 
 Or by hand: copy `asi\ViceFPV.asi` from the zip into the mods folder, the one with `ViceHook.dll` in it.

@@ -1003,7 +1003,8 @@ DWORD tick() {
         const float told = quad::length(g_pilot.drone().speed + g_pilot.extra());
         if (g_own.struck(told, time)) return g_own.blow(told), leave(true), 0;
     }
-    g_pilot.frame(radio, g_config.fly, g_wanted, time);
+    // Its time may be spread, see above: then only the count tells a missed frame. More than usual: at a steady one in two each counts.
+    g_pilot.frame(radio, g_config.fly, g_wanted, time, float(passed) > g_pace + 0.4f);
     g_recorder.after();
     if (g_pilot.moving() && g_pilot.showing()) eachframe::tell({true, 0, g_pilot.drone(), radio.sticks, g_config.fly.quad, g_config.fly.tilt});
     else if (eachframe::g_on) eachframe::tell({});
