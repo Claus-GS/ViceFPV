@@ -88,12 +88,14 @@ struct Run {
         for (float t = 0; t < s; t += dt) p.frame(r, c, wanted, dt), w.physics(dt);
     }
     // The same with every so many frames missed: the game goes on alone, and brakes the drone, as it was recorded to.
-    void goMissing(float s, int every, float dt = 1 / 60.f) {
+    // SPREAD: their time is spread over all frames, as where the view isn't turned in between, and only the count tells.
+    void goMissing(float s, int every, bool spread = false, float dt = 1 / 60.f) {
         int i = 0;
+        const float each = dt * (1 + 1.f / float(every));
         for (float t = 0; t < s; t += dt, i++) {
             const bool missed = i % every == every - 1;
             if (missed) w.v = w.v * 0.45f, w.physics(dt), t += dt;
-            p.frame(r, c, wanted, missed ? 2 * dt : dt), w.physics(dt);
+            p.frame(r, c, wanted, spread ? each : missed ? 2 * dt : dt, spread && missed), w.physics(dt);
         }
     }
     void takeOff(float throttle = 0.5f) { r.sticks = {}, go(0.1f), r.sticks.throttle = throttle; }
@@ -219,18 +221,25 @@ static void inBetween() {
 
 // The right way up, with frames missed.
 static void missing() {
-    for (const int every : {4, 11, 37}) {
+    for (const bool spread : {false, true}) for (const int every : {4, 11, 37}) {
         Run t[2];
         for (Run& u : t) u.takeOff(0.6f), u.r.sticks.pitch = 0.3f, u.go(0.2f, 1 / 60.f), u.r.sticks.pitch = 0;
-        t[0].goMissing(3, 1 << 20), t[1].goMissing(3, every);
+        t[0].goMissing(3, 1 << 20), t[1].goMissing(3, every, spread);
         const float speed = quad::length(t[1].p.drone().speed) / quad::length(t[0].p.drone().speed);
-        printf("  a frame missed every %2d: %.0f %% of the speed, taken to hit something %d times\n", every, speed * 100, t[1].p.hits());
+        printf("  a frame missed every %2d%s: %.0f %% of the speed, taken to hit something %d times\n", every, spread ? ", its time spread" : "", speed * 100, t[1].p.hits());
         CHECK(!t[1].p.hits() && near(speed, 1, 0.03f), "a missed frame doesn't take the drone's speed");
     }
-    Run t;  // a wall, with frames missed
-    t.w.rot.z = 0, t.w.wallY = 215;
-    t.takeOff(0.5f), t.r.sticks.pitch = 0.6f, t.go(0.25f), t.r.sticks.pitch = 0, t.goMissing(3, 5);
-    CHECK(near(t.w.at.y, 215, 0.01f) && t.p.hits() > 0 && std::fabs(t.p.drone().speed.y) < 4, "a wall is still a wall");
+    for (const bool spread : {false, true}) {
+        Run t;  // a wall, with frames missed
+        t.w.rot.z = 0, t.w.wallY = 215;
+        t.takeOff(0.5f), t.r.sticks.pitch = 0.6f, t.go(0.25f), t.r.sticks.pitch = 0, t.goMissing(3, 5, spread);
+        CHECK(near(t.w.at.y, 215, 0.01f) && t.p.hits() > 0 && std::fabs(t.p.drone().speed.y) < 4, "a wall is still a wall");
+        Run o;  // upside down
+        o.w.at.z = 300, o.w.snap = 1, o.takeOff(0.6f), o.go(1.5f, 1 / 60.f), o.r.sticks.roll = 1;
+        for (int i = 0; i < 30 && quad::up(o.p.drone().q).z > -0.97f; i++) o.go(0.5f / 60, 1 / 60.f);
+        o.r.sticks.roll = 0, o.r.sticks.throttle = 0.2f, o.goMissing(3, 11, spread);
+        CHECK(!o.p.hits() && o.w.v.z < -5, "nor upside down");
+    }
     Run u;  // half the frame rate from here on: every frame counts again soon
     u.w.rot.z = 0, u.w.wallY = 215;
     u.takeOff(0.5f), u.r.sticks.pitch = 0.6f, u.go(0.25f), u.r.sticks.pitch = 0, u.go(3, 1 / 30.f);

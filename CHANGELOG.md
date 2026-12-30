@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.15.1
+
+- In the game's own view the drone could still drop to half its speed in the air, when the game left its mods out for a frame.
+  Now it keeps its speed there too, as it does in FPV. The same upside down.
+
 ## 0.15.0
 
 - **Suicide drone:** a switch on the menu's first page, off by default. A drone you launched in free roam then blows up on whatever it hits,
